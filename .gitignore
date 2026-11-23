@@ -39,3 +39,25 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# cinema research pipeline output (local-only, can be multiple GB for a full-dataset run)
+/data/cinema-research/
+/data/additionalData/
+/data/consolidated/
+/data/import/
+/data/normalized/
+/data/cinemas.geojson
+/data/enriched_cinemas.staging.json
+/data/germany_cinemas_full.json
+/data/wikidata_origianl.json
+/data/wikidata-images.json
+/data/wikidata.json
+/data/wikimedia_images_cache.json
+
+# scripts for data collection
+/scripts/
+
+data/enriched_cinemas_staging.json
+data/wikidata_original.json
+cinema-research-pipeline.md
+cinema-research-progress.md

@@ -1,0 +1,139 @@
+import { NextResponse } from "next/server";
+import { supabaseServer } from "@/lib/supabase/server";
+import type {
+  CinemaDetails,
+  CinemaFeatureMap,
+  CinemaOpeningHoursMeta,
+  CinemaOpeningHoursRow,
+} from "@/types/cinema";
+
+/**
+ * Full detail record for a single cinema.
+ *
+ * This runs server-side because `cinema_opening_hours` is not readable by the
+ * anon role — the browser client would silently receive an empty array. The
+ * service-role client in `lib/supabase/server` can read it.
+ */
+
+const CINEMA_COLUMNS = `
+  id, name, slug, street, housenumber, postcode, city, website, phone,
+  latitude, longitude, is_arthouse, is_open_air, is_drive_in, tags,
+  inception, heritage_status, total_capacity, screen_count,
+  has_70mm, has_35mm, has_imax, has_imax3d, has_dolby_atmos, has_dolby_cinema,
+  has_4dx, has_dbox, has_screenx, has_laser_projection,
+  google_rating, google_user_ratings_total, wikipedia_description,
+  amenities, accessibility, opening_hours,
+  auditoriums (id, cinema_id, name, seats, projection_types, sound_system),
+  cinema_images (id, cinema_id, url, caption, source, is_primary),
+  cinema_opening_hours (day_of_week, opens_at, closes_at, is_closed,
+    is_twenty_four_hours, is_open_ended, raw_text)
+`;
+
+/** The `cinemas.opening_hours` column stores JSON as text (or, defensively, an object). */
+function parseOpeningHoursMeta(value: unknown): CinemaOpeningHoursMeta | null {
+  let raw: unknown = value;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      raw = JSON.parse(trimmed);
+    } catch {
+      // Not JSON — treat the whole string as a free-text note.
+      return {
+        source: null,
+        status: "comment_only",
+        raw_text: trimmed,
+        canonical: null,
+        note: "free-text comment",
+        structured_days: 0,
+      };
+    }
+  }
+
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : null);
+  const num = (v: unknown) => (typeof v === "number" ? v : null);
+
+  return {
+    source: str(obj.source),
+    status: str(obj.status),
+    raw_text: str(obj.raw_text),
+    canonical: str(obj.canonical),
+    note: str(obj.note),
+    structured_days: num(obj.structured_days),
+  };
+}
+
+/** Drops the import-only `_provenance` blob; keeps scalar feature values. */
+function cleanFeatureMap(value: unknown): CinemaFeatureMap | null {
+  if (!value || typeof value !== "object") return null;
+  const out: CinemaFeatureMap = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (key === "_provenance") continue;
+    if (
+      raw === null ||
+      typeof raw === "boolean" ||
+      typeof raw === "string" ||
+      typeof raw === "number"
+    ) {
+      out[key] = raw;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+
+  const { data, error } = await supabaseServer
+    .from("cinemas")
+    .select(CINEMA_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json(
+      { error: `fetchCinemaDetails failed: ${error.message}` },
+      { status: 500 },
+    );
+  }
+
+  if (!data) {
+    return NextResponse.json({ error: "Cinema not found" }, { status: 404 });
+  }
+
+  const {
+    cinema_opening_hours: rawOpeningHoursRows,
+    opening_hours: rawOpeningHours,
+    amenities: rawAmenities,
+    accessibility: rawAccessibility,
+    ...rest
+  } = data as Record<string, unknown>;
+
+  const openingHoursRows = ((rawOpeningHoursRows as CinemaOpeningHoursRow[]) ?? [])
+    .slice()
+    .sort((a, b) => a.day_of_week - b.day_of_week);
+
+  const cinema: CinemaDetails = {
+    ...(rest as unknown as Omit<
+      CinemaDetails,
+      | "amenities"
+      | "accessibility"
+      | "opening_hours"
+      | "opening_hours_rows"
+      | "reviews"
+    >),
+    amenities: cleanFeatureMap(rawAmenities),
+    accessibility: cleanFeatureMap(rawAccessibility),
+    opening_hours: parseOpeningHoursMeta(rawOpeningHours),
+    opening_hours_rows: openingHoursRows,
+    // No verified reviews source yet — CinemaDetailView hides the section when empty.
+    reviews: [],
+  };
+
+  return NextResponse.json(cinema);
+}

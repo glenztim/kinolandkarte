@@ -1,26 +1,230 @@
 @import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Kinokarte is dark-only by design (no light/dark toggle), so the palette
+   lives directly on :root instead of behind a .dark class. */
+:root {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: #FF7D00;
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(11.492% 0.00001 271.152);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: #42BFDD;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #FF7D00;
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: #FF7D00;
+  --sidebar-primary-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: #FF7D00;
+  --font-sans: var(--font-montserrat);
+  --font-serif: var(--font-lora);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-montserrat), sans-serif;
+}
+
+.cinema-pin {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--primary);
+  border: 2px solid oklch(0.145 0 0);
+  box-shadow: 0 0 0 2px oklch(1 0 0 / 25%);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.cinema-pin:hover {
+  transform: scale(1.2);
+}
+
+.cinema-pin--selected {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 0 4px oklch(0.769 0.188 70.08 / 35%);
+}
+
+.leaflet-container {
+  background-color: #000000 !important; /* Changes the flash color to dark gray */
+}
+
+/* Change the container shape and borders */
+.leaflet-touch .leaflet-bar {
+  border: 2px solid var(--border) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+
+/* Style both the Zoom In (+) and Zoom Out (-) buttons */
+.leaflet-touch .leaflet-control-zoom-in, 
+.leaflet-touch .leaflet-control-zoom-out {
+  background-color: var(--muted) !important;
+  color: #ffffff !important;
+  font-size: 20px !important;
+}
+
+/* Add hover effects */
+.leaflet-touch .leaflet-control-zoom-in:hover, 
+.leaflet-touch .leaflet-control-zoom-out:hover {
+  background-color: var(--muted-foreground) !important;
+  color: #00ffff !important;
+}
+
+/* Mobile bottom sheet: keep the map bottom controls (attribution, legally
+   required) above the sheet instead of underneath it. */
+.map-sheet-inset .maplibregl-ctrl-bottom-left,
+.map-sheet-inset .maplibregl-ctrl-bottom-right {
+  bottom: var(--map-bottom-inset, 0px);
+  transition: bottom 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Scrollbars. The app is dark-only, so tell the browser: this also darkens
+   native scrollbars/form controls. Each engine gets exactly one system:
+   Chromium/WebKit the ::-webkit-scrollbar set (full control, so the thumb can
+   be a pill), Firefox the standard properties. They must not overlap —
+   Chromium 121+ drops the webkit rules entirely once scrollbar-width/color
+   are set, which would lose the pill shape. */
+:root {
+  color-scheme: dark;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.439 0 0) oklch(0.205 0 0);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track {
+  background: oklch(0.205 0 0);
+}
+
+/* Transparent border + padding-box clip insets the thumb from the track edge
+   while the radius rounds it into a pill. */
+::-webkit-scrollbar-thumb {
+  background: oklch(0.439 0 0);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  min-height: 32px;
+  min-width: 32px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.556 0 0);
+  background-clip: padding-box;
+}
+
+/* Native arrow buttons appear on styled webkit scrollbars unless removed. */
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: oklch(0.205 0 0);
+}
+
+/* Firefox's native scrollbar shape (square thumb, arrow buttons) can't be
+   styled, so the list hides it and shows <PillScrollbar /> instead. Engines
+   with ::-webkit-scrollbar keep their styled native bar and hide the overlay. */
+@supports not selector(::-webkit-scrollbar) {
+  .pill-scroll-host {
+    scrollbar-width: none;
+  }
+  .pill-scroll-wrap {
+    padding-right: 12px;
+  }
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .pill-scrollbar {
+    display: none;
+  }
 }
