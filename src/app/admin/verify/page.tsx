@@ -4,12 +4,15 @@ import {
   MigrationMissingError,
   buildQueue,
   listCities,
+  listTags,
   loadAllCinemas,
   pickCurrent,
 } from "@/lib/admin/queue";
+import { getResearchIndex } from "@/lib/admin/research";
 import { getSuspicionReasons } from "@/lib/admin/suspicion";
-import { VERIFY_FIELD_KEYS, type VerifyFlags } from "@/lib/admin/verifyFields";
+import { VERIFY_FIELDS, VERIFY_KEYS, type VerifyValues } from "@/lib/admin/verifyFields";
 import { googleMapsUrl, safeWebsiteUrl, verifyUrl, type QueueMode } from "@/lib/admin/urls";
+import type { ResearchRow } from "./ResearchPanel";
 import { VerifyForm } from "./VerifyForm";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -29,6 +32,7 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
   const city = firstValue(params.city);
   const mode: QueueMode = firstValue(params.mode) === "rating" ? "rating" : "suspicious";
   const after = firstValue(params.after);
+  const cinemaId = firstValue(params.cinema); // "show exactly this one" (Back button, stats links)
 
   let all;
   try {
@@ -38,9 +42,21 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
     throw error;
   }
 
-  const queue = buildQueue(all, { city, mode });
+  const research = getResearchIndex(); // null if the pipeline output isn't on this machine
+  const queue = buildQueue(all, { city, mode, research });
   const reviewed = queue.filter((c) => c.verified_at).length;
-  const current = pickCurrent(queue, after);
+  // An explicitly requested cinema wins, even if it is already reviewed or outside the city filter.
+  const requested = cinemaId ? all.find((c) => c.id === cinemaId) : undefined;
+  const current = requested ?? pickCurrent(queue, after);
+
+  // Research rows for the current cinema: only toggles the pipeline has something about.
+  // (The pipeline knows "3D yes/no" but not the brand, so has_3d is one extra row.)
+  const researchInfo = current ? research?.get(current.id) : undefined;
+  const researchRows: ResearchRow[] = [...VERIFY_FIELDS, { key: "has_3d", label: "3D" } as const].flatMap((f) => {
+    const feature = researchInfo?.features[f.key] ?? null;
+    const importChange = researchInfo?.importChanges[f.key] ?? null;
+    return feature || importChange ? [{ key: f.key, label: f.label, feature, importChange }] : [];
+  });
 
   return (
     <div className="space-y-6">
@@ -101,12 +117,15 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
               googlePlaceId: current.metadata?.google_place_id ?? null,
             }),
           }}
-          initialFlags={Object.fromEntries(
-            VERIFY_FIELD_KEYS.map((key) => [key, current[key]]),
-          ) as VerifyFlags}
+          initialValues={Object.fromEntries(
+            VERIFY_KEYS.map((key) => [key, current[key]]),
+          ) as unknown as VerifyValues}
+          tagSuggestions={listTags(all)}
           initialNotes={current.verified_notes ?? ""}
-          reasons={getSuspicionReasons(current)}
+          reasons={getSuspicionReasons(current, researchInfo)}
+          research={{ available: research !== null, rows: researchRows }}
           queue={{ city, mode }}
+          alreadyReviewedAt={requested?.verified_at ?? null}
         />
       ) : (
         <div className="rounded-xl border border-border p-6">
@@ -127,12 +146,22 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
 function MigrationNotice() {
   return (
     <div className="rounded-xl border border-border p-6">
-      <h1 className="text-xl font-semibold">Run the migration first</h1>
+      <h1 className="text-xl font-semibold">Run the migrations first</h1>
       <p className="mt-2 text-sm">
-        The columns <code>verified_at</code> / <code>verified_notes</code> don&apos;t exist yet. Run{" "}
-        <code>supabase/migrations/20261110000000_add_cinema_verification.sql</code> (Supabase
-        dashboard → SQL editor), then reload this page.
+        A database column this tool needs doesn&apos;t exist yet. In the Supabase dashboard (SQL
+        editor) run the files in <code>supabase/migrations/</code> that you haven&apos;t run yet, oldest
+        first, then reload this page:
       </p>
+      <ul className="mt-2 list-disc pl-6 text-sm">
+        <li>
+          <code>20261110000000_add_cinema_verification.sql</code>: <code>verified_at</code>,{" "}
+          <code>verified_notes</code> and the change log
+        </li>
+        <li>
+          <code>20261129000000_add_cinema_screen_details_flag.sql</code>:{" "}
+          <code>has_screen_details</code>
+        </li>
+      </ul>
     </div>
   );
 }

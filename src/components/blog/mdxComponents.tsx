@@ -1,5 +1,10 @@
 import { Children, isValidElement } from "react";
 import type { MDXComponents } from "mdx/types";
+import { ImaxScreens } from "@/components/blog/ImaxScreens";
+import { ImaxScreenCompare } from "@/components/blog/ImaxScreenCompare";
+import { CinemaImage } from "@/components/blog/CinemaImage";
+import { CinemaSources } from "@/components/blog/CinemaSources";
+import { TEXT_COLUMN } from "@/components/blog/postLayout";
 
 /**
  * Custom renderers for the MDX body's HTML elements, passed to
@@ -17,9 +22,13 @@ import type { MDXComponents } from "mdx/types";
  *      a visual break slightly wider than the text either side of them.
  */
 
-const TEXT_COLUMN = "mx-auto w-full max-w-[700px]";
-
 export const mdxComponents: MDXComponents = {
+  // Custom post widgets: registered here so a post can use them as plain JSX
+  // (e.g. `<ImaxScreens />`) without an import statement in the .mdx file.
+  ImaxScreens,
+  ImaxScreenCompare,
+  CinemaImage,
+  CinemaSources,
   h2: ({ children }) => (
     <h2
       className={`${TEXT_COLUMN} mt-12 mb-4 text-2xl font-bold tracking-tight text-foreground first:mt-0`}

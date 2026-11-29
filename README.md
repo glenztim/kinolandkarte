@@ -34,3 +34,26 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Blog hero images
+
+Every post can have an optional hero image, set in the frontmatter of `content/blog/<slug>.mdx`:
+
+```yaml
+heroImage:
+  src: "blog/my-photo.jpg"      # relative to /public/images/
+  alt: "Short description of the photo"
+  title: "Title of the photo"   # shown as Foto: „<title>“, linked to sourceUrl
+  author: "Photographer"
+  license: "CC BY-SA 4.0"       # a name containing "SA" adds "(Ausschnitt ebenfalls unter …)" after changes
+  licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/"
+  sourceUrl: "https://commons.wikimedia.org/wiki/File:..."
+  changes: "zugeschnitten"      # optional
+```
+
+1. Put the file in `public/images/blog/` (the folder is a convention; `src` is simply relative to `public/images/`).
+2. Export it about **2560 px wide** as **JPEG, quality 75–80**. `next/image` serves smaller renditions to smaller screens, so a larger source only costs repo size.
+3. Fill in every field except `changes`. While one is empty, `npm run dev` shows an orange warning in the hero's top-right corner (never in production).
+4. Without `heroImage` the post gets a compact text-only header.
+
+The shape is defined once in `src/types/blog.ts`, the hero is `src/components/blog/PostHero.tsx`, and the credit line is `src/components/blog/ImageCredit.tsx` (also used by `CinemaImage`). Hero text and body text share their left edge through `src/components/blog/postLayout.ts`; change the column widths there only.

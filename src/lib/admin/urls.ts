@@ -4,6 +4,8 @@
  *   mode  = "suspicious" (default) or "rating"
  *   after = "show the next unreviewed cinema AFTER this id" - this is how
  *           Skip works without having to remember skipped ids anywhere.
+ *   cinema = "show exactly this cinema", even if it is already reviewed. Used by
+ *           the Back button and by the links on the stats page.
  */
 export type QueueMode = "suspicious" | "rating";
 
@@ -11,13 +13,15 @@ export interface QueueParams {
   city?: string;
   mode?: QueueMode;
   after?: string;
+  cinema?: string;
 }
 
-export function verifyUrl({ city, mode, after }: QueueParams): string {
+export function verifyUrl({ city, mode, after, cinema }: QueueParams): string {
   const query = new URLSearchParams();
   if (city) query.set("city", city);
   if (mode) query.set("mode", mode);
   if (after) query.set("after", after);
+  if (cinema) query.set("cinema", cinema);
   const qs = query.toString();
   return qs ? `/admin/verify?${qs}` : "/admin/verify";
 }

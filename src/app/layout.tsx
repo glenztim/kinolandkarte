@@ -26,7 +26,7 @@ const lora = Lora({
 });
 
 export const metadata: Metadata = {
-  title: "Kinokarte",
+  title: "Kinolandkarte",
   description: "Interaktive Kino-Karte für Deutschland – IMAX, 70mm, Dolby Atmos.",
 };
 

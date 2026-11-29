@@ -1,4 +1,6 @@
 import type { QueueCinema } from "./queue";
+import type { ResearchInfo } from "./research";
+import { fieldLabel } from "./verifyFields";
 
 /**
  * "Suspicious first" mode: a cinema is suspicious when its IMAX/70mm data
@@ -12,8 +14,18 @@ const HIGH_SCREEN_COUNT = 12; // IMAX + this many screens: often a mis-parsed ch
 const LOW_SCREEN_COUNT = 2; // IMAX in a 1-2 screen house is rare in Germany
 const FEW_RATINGS = 100; // real IMAX venues are big and have many Google ratings
 
-export function getSuspicionReasons(c: QueueCinema): string[] {
+export function getSuspicionReasons(c: QueueCinema, research?: ResearchInfo): string[] {
   const reasons: string[] = [];
+
+  // The research import switched IMAX / 70mm OFF. Those cinemas now have the
+  // flag false, so no rule below can see them. Some of these switch-offs rest
+  // on weak evidence (e.g. "keine Vorstellungen" sitting next to the word IMAX).
+  for (const key of ["has_imax", "has_70mm"] as const) {
+    const change = research?.importChanges[key];
+    if (change?.from === true && change.to === false) {
+      reasons.push(`Research import switched ${fieldLabel(key)} OFF`);
+    }
+  }
 
   if (c.has_imax) {
     if (c.screen_count !== null && c.screen_count >= HIGH_SCREEN_COUNT) {

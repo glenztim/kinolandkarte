@@ -12,9 +12,9 @@ export function Navbar() {
       <div className="flex items-center">
         <Link
           href="/">
-          <img src="./logo_square.svg"
-            alt="Company Logooooo"
-            className="w-12 p-4 pl-0">  
+          <img src="/logo_new.svg"
+            alt="Kinolandkarte Logo"
+            className="w-8 p-2 pl-0">  
           </img>
         </Link>
         <Link

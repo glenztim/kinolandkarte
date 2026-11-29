@@ -2,6 +2,7 @@ import { cache } from "react";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
+import type { HeroImage } from "@/types/blog";
 
 /**
  * Blog content lives as MDX files in /content/blog, not in Supabase — this
@@ -19,8 +20,12 @@ export interface PostFrontmatter {
   /** ISO date string, e.g. "2025-03-12". */
   date: string;
   excerpt: string;
-  /** Absolute URL or a /public-relative path; null renders a text-only treatment. */
-  heroImage: string | null;
+  /**
+   * Optional hero image with its photo credit (fields documented on
+   * `CreditedImage` in types/blog.ts). null renders a text-only hero.
+   * See README "Blog hero images" for how to add one.
+   */
+  heroImage: HeroImage | null;
   tags: string[];
 }
 
@@ -45,6 +50,60 @@ function requireString(
   return value;
 }
 
+const IMAGE_BASE = "/images/";
+
+/** Public URL of a hero image: `src` is relative to /public/images/ (a leading "/" is kept as is). */
+export function heroImageUrl(hero: HeroImage): string {
+  return hero.src.startsWith("/") ? hero.src : `${IMAGE_BASE}${hero.src}`;
+}
+
+/**
+ * Frontmatter `heroImage` is an object (see `CreditedImage`). A bare string
+ * is still accepted as the legacy form for project-owned stock images and
+ * needs no credit. Missing credit fields become "" so a post can be
+ * published (with a dev-only warning) before they are filled in.
+ */
+function parseHeroImage(value: unknown, file: string): HeroImage | null {
+  const field = (obj: Record<string, unknown>, key: string): string =>
+    typeof obj[key] === "string" ? obj[key].trim() : "";
+
+  if (typeof value === "string") {
+    return value.trim()
+      ? {
+          src: value.trim(),
+          alt: "",
+          title: "",
+          author: "",
+          license: "",
+          licenseUrl: "",
+          sourceUrl: "",
+          stock: true,
+        }
+      : null;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+
+  const obj = value as Record<string, unknown>;
+  const src = field(obj, "src");
+  if (!src) return null;
+  if (/^[a-z][a-z0-9+.-]*:|^\/\/|(^|\/)\.\.(\/|$)/i.test(src)) {
+    throw new Error(
+      `content/blog/${file}: heroImage.src must be a file path relative to /public/images/, got "${src}"`,
+    );
+  }
+
+  return {
+    src,
+    alt: field(obj, "alt"),
+    title: field(obj, "title"),
+    author: field(obj, "author"),
+    license: field(obj, "license"),
+    licenseUrl: field(obj, "licenseUrl"),
+    sourceUrl: field(obj, "sourceUrl"),
+    changes: field(obj, "changes"),
+  };
+}
+
 function parseFrontmatter(data: Record<string, unknown>, file: string): PostFrontmatter {
   const title = requireString(data, "title", file);
   const slug = requireString(data, "slug", file);
@@ -61,7 +120,7 @@ function parseFrontmatter(data: Record<string, unknown>, file: string): PostFron
     // excerpt/heroImage/tags degrade gracefully rather than failing the
     // build — a missing thumbnail shouldn't block publishing a post.
     excerpt: typeof data.excerpt === "string" ? data.excerpt : "",
-    heroImage: typeof data.heroImage === "string" ? data.heroImage : null,
+    heroImage: parseHeroImage(data.heroImage, file),
     tags: Array.isArray(data.tags) ? data.tags.filter((t) => typeof t === "string") : [],
   };
 }

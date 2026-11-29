@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { MigrationMissingError } from "@/lib/admin/queue";
-import { countVerified, loadLog, summarizeByField } from "@/lib/admin/stats";
+import { countVerified, formatLogged, loadLog, loadRecentlyReviewed, summarizeByField } from "@/lib/admin/stats";
+import { verifyUrl } from "@/lib/admin/urls";
 import { fieldLabel } from "@/lib/admin/verifyFields";
 
 /** "How much did the scraping get wrong?" - read-only summary of the change log. */
 export default async function StatsPage() {
   let log;
   let verified;
+  let recent;
   try {
-    [log, verified] = await Promise.all([loadLog(), countVerified()]);
+    [log, verified, recent] = await Promise.all([loadLog(), countVerified(), loadRecentlyReviewed(50)]);
   } catch (error) {
     if (error instanceof MigrationMissingError) {
       return <p>Run the migration first (see /admin/verify).</p>;
@@ -43,6 +45,7 @@ export default async function StatsPage() {
               <th>Corrections</th>
               <th>No → Yes (scraping missed it)</th>
               <th>Yes → No (scraping invented it)</th>
+              <th>Other (3D brand change, tags added and removed)</th>
             </tr>
           </thead>
           <tbody>
@@ -52,6 +55,7 @@ export default async function StatsPage() {
                 <td>{s.total}</td>
                 <td>{s.turnedOn}</td>
                 <td>{s.turnedOff}</td>
+                <td>{s.other}</td>
               </tr>
             ))}
           </tbody>
@@ -65,8 +69,29 @@ export default async function StatsPage() {
           {log.slice(0, 50).map((l, i) => (
             <li key={i}>
               <span className="text-muted-foreground">{new Date(l.changed_at).toLocaleString("de-DE")}</span>{" "}
-              {l.cinemas?.name ?? l.cinema_id} ({l.cinemas?.city ?? "–"}):{" "}
-              <strong>{fieldLabel(l.field)}</strong> {String(l.old_value)} → {String(l.new_value)}
+              <Link href={verifyUrl({ cinema: l.cinema_id })} className="underline underline-offset-4">
+                {l.cinemas?.name ?? l.cinema_id}
+              </Link>{" "}
+              ({l.cinemas?.city ?? "–"}): <strong>{fieldLabel(l.field)}</strong> {formatLogged(l.old_value)} →{" "}
+              {formatLogged(l.new_value)}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-1 font-medium">Recently reviewed (click to edit again)</h2>
+        <p className="mb-2 text-sm text-muted-foreground">
+          Includes cinemas you confirmed without changing anything, which the list above doesn&apos;t show.
+        </p>
+        <ul className="space-y-1 text-sm">
+          {recent.map((c) => (
+            <li key={c.id}>
+              <span className="text-muted-foreground">{new Date(c.verified_at).toLocaleString("de-DE")}</span>{" "}
+              <Link href={verifyUrl({ cinema: c.id })} className="underline underline-offset-4">
+                {c.name}
+              </Link>{" "}
+              ({c.city ?? "–"})
             </li>
           ))}
         </ul>

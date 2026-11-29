@@ -1,7 +1,8 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { formatPostDate, type PostMeta } from "@/lib/blog";
+import { formatPostDate, heroImageUrl, type PostMeta } from "@/lib/blog";
 
 /**
  * Shared grid card — used by the /blog feed and the "Weitere Artikel"
@@ -17,17 +18,17 @@ export function PostCard({ post }: { post: PostMeta }) {
     <Link href={`/blog/${post.slug}`} className="group block h-full">
       <Card className="h-full transition-colors group-hover:ring-foreground/20">
         {post.heroImage ? (
-          // Author-controlled MDX content can point at any external image
-          // host, so this uses a plain <img> rather than next/image (which
-          // would require allowlisting every source domain) — same
-          // tradeoff already made for cinema images elsewhere in the app.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={post.heroImage}
-            alt=""
-            className="aspect-[16/9] w-full object-cover"
-            loading="lazy"
-          />
+          // Hero sources are local files (full-size, ~2560px wide), so the
+          // card goes through next/image to get a thumbnail-sized rendition.
+          <div className="relative aspect-[16/9] w-full overflow-hidden">
+            <Image
+              src={heroImageUrl(post.heroImage)}
+              alt=""
+              fill
+              sizes="(min-width: 1152px) 368px, (min-width: 640px) 50vw, 100vw"
+              className="object-cover"
+            />
+          </div>
         ) : (
           <div className="aspect-[16/9] w-full bg-muted" />
         )}

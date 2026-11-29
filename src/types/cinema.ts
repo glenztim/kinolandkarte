@@ -241,8 +241,8 @@ export interface CinemaRow {
   has_dbox: boolean;
   has_screenx: boolean;
   has_laser_projection: boolean;
-  /** Postgres enum `standard_3d_brand`; only these two values exist in the data so far. */
-  has_3d: "3D" | "RealD_3D" | null;
+  /** Postgres enum `standard_3d_brand` (null = no 3D). Keep in sync with THREE_D_OPTIONS in lib/admin/verifyFields.ts. */
+  has_3d: "3D" | "RealD_3D" | "XpanD_3D" | "MasterImage_3D" | "Dolby_3D" | null;
   /** High frame rate. Note the upper-case column name. */
   HFR: boolean;
 
@@ -252,10 +252,16 @@ export interface CinemaRow {
   is_drive_in: boolean;
   has_recliner: boolean;
   has_sofa: boolean;
-  /** Meaning not documented anywhere yet (true for ~37% of rows). */
+  /** Set true by the research import (scripts/import-cinema-research-to-supabase.ts) on every cinema it wrote to. */
   is_finished: boolean;
   screen_count: number | null;
   total_capacity: number | null;
+  /**
+   * The cinema's website has specific information per screen (set by hand in the
+   * admin tool). Added by supabase/migrations/20261129000000_add_cinema_screen_details_flag.sql.
+   * false = none found OR not checked yet; only meaningful where `verified_at` is set.
+   */
+  has_screen_details: boolean;
 
   inception: string | null;
   heritage_status: string | null;

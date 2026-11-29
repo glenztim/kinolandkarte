@@ -8,7 +8,7 @@ Tech Layers
     Framework: Next.js 16.x (App Router)
     Language: TypeScript 5.x (strict mode)
     Styling: Tailwind CSS v4 + shadcn/ui components
-    Map Library: MapLibre GL (react-map-gl) + OpenFreeMap tiles; Leaflet/react-leaflet is still used in a few places
+    Map Library: MapLibre GL (react-map-gl) + OpenFreeMap tiles. Leaflet/react-leaflet were the original map stack and no longer render anything: only a commented-out legacy block in MapView.tsx, the unused cinemaIcon.ts, a type import in germanyBounds.ts, `.leaflet-*` rules in globals.css and the packages themselves remain (safe to remove)
     Database / Auth: Supabase (PostgreSQL + PostGIS for spatial queries). No end-user auth.
     Content / Blog: next-mdx-remote + gray-matter (local MDX files in content/blog)
 
@@ -17,7 +17,7 @@ Plaintext
 
 ├── public/                    # Static assets served at root /
 │   └── images/                # App stock graphics & Cinema fallbacks
-│       └── fallbacks/         # default.jpg, imax.jpg, 70mm.jpg, arthouse.jpg
+│       └── fallbacks/         # default-cinema.jpg, imax-cinema.jpg, 70mm-cinema.jpg, arthouse-cinema.jpg
 ├── src/
 │   ├── app/                   # Main map canvas layout & side-panel route
 │   │   ├── (map)/             # Map page
@@ -69,8 +69,9 @@ Database Schema (verified against the live DB, 2026-11-10)
         Location: latitude, longitude, location (PostGIS geography Point 4326)
         Google: google_rating, google_user_ratings_total (null for ~30% of rows)
         Format flags (boolean, default false): has_imax, has_imax3d, has_70mm, has_35mm, has_dolby_atmos, has_dolby_cinema, has_4dx, has_dbox, has_screenx, has_laser_projection, HFR (upper-case column name!)
-        Other: has_3d (enum standard_3d_brand: '3D' | 'RealD_3D'), is_arthouse, is_open_air, is_drive_in, has_recliner, has_sofa, is_finished (meaning undocumented), screen_count (null for ~72%), total_capacity, inception, heritage_status, wikipedia_entry, wikipedia_description, opening_hours (JSON as text), amenities (jsonb), accessibility (jsonb), created_at, updated_at
+        Other: has_3d (enum standard_3d_brand: '3D' | 'RealD_3D' | 'XpanD_3D' | 'MasterImage_3D' | 'Dolby_3D', null = no 3D), is_arthouse, is_open_air, is_drive_in, has_recliner, has_sofa, is_finished (set true by scripts/import-cinema-research-to-supabase.ts for every cinema it wrote to), screen_count (null for ~72%), total_capacity, inception, heritage_status, wikipedia_entry, wikipedia_description, opening_hours (JSON as text), amenities (jsonb), accessibility (jsonb), created_at, updated_at
         Verification (added by supabase/migrations/20261110000000_add_cinema_verification.sql): verified_at, verified_notes
+        has_screen_details (boolean, added by supabase/migrations/20261129000000_add_cinema_screen_details_flag.sql): the cinema's website lists specific info per screen; set by hand in the admin tool, only meaningful where verified_at is set
     auditoriums (~455 rows): id, cinema_id, name, seats, projection_types (text[]), sound_system (text[]), tags (text[]), created_at
     cinema_images (~736 rows): id, cinema_id, url, caption, source, is_primary, created_at
     cinema_opening_hours (~2,018 rows): id, cinema_id, day_of_week (0 = Monday), opens_at, closes_at, is_closed, is_twenty_four_hours, is_open_ended, raw_text, created_at. Not readable by the anon role.
@@ -82,9 +83,11 @@ Database Schema (verified against the live DB, 2026-11-10)
 Admin Verification Tool (local only)
 
     Start with: npx next dev -H 127.0.0.1, then open http://localhost:3000/admin/verify
-    Shows one cinema at a time, ordered by Google rating count (or suspicious-first), with toggles pre-filled from the DB. Every changed value is logged to cinema_verification_log; /admin/verify/stats summarises how much the scraping got wrong.
+    Shows one cinema at a time, ordered by Google rating count (or suspicious-first), pre-filled from the DB: yes/no toggles (format flags incl. HFR, plus is_arthouse and "site has screen details"), the number of screens (screen_count), the 3D brand (has_3d), the screening languages (languages, multi-select: DF, OV, OmU, OmeU, UkrF) and the free-form tags column (e.g. chain formats like "iSense"). Every changed value is logged to cinema_verification_log; /admin/verify/stats summarises how much the scraping got wrong.
+    Navigation: Back button / key B goes to the cinema you just left (trail kept in sessionStorage, src/app/admin/verify/trail.ts); /admin/verify?cinema=<id> opens exactly that cinema, even if already reviewed (the stats page links to it).
     Code: src/lib/admin/ (logic, server-only) and src/app/admin/verify/ (pages). The verifiable toggles are listed in src/lib/admin/verifyFields.ts; the "suspicious" heuristics in src/lib/admin/suspicion.ts.
-    Needs SUPABASE_SERVICE_ROLE_KEY in .env.
+    Needs SUPABASE_SERVICE_ROLE_KEY in .env. Next to the toggles it shows what the cinema-research pipeline found (src/lib/admin/research.ts reads data/cinema-research/runs/<RESEARCH_RUN_ID>/sanitized.json and data/import/cinema_research_import_plan.json; both optional).
+    WARNING: scripts/import-cinema-research-to-supabase.ts --execute does not know about verified_at and would overwrite manually verified values. Do not re-run it until it skips verified cinemas. See cinema-research-progress.md.
 
 Code & Formatting Standards
 
