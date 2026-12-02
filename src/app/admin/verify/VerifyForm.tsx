@@ -20,7 +20,7 @@ import {
   type VerifyFieldKey,
   type VerifyValues,
 } from "@/lib/admin/verifyFields";
-import { verifyUrl, type QueueMode } from "@/lib/admin/urls";
+import { verifyUrl, type Filters } from "@/lib/admin/urls";
 import { saveCinemaAction } from "./actions";
 import { ResearchPanel, type ResearchRow } from "./ResearchPanel";
 import { cutTrailAt, previousInTrail, pushTrail, readTrailRaw, subscribeToNothing } from "./trail";
@@ -42,7 +42,8 @@ interface Props {
   tagSuggestions: string[]; // every tag in use, most common first
   reasons: string[]; // why this cinema looks suspicious (may be empty)
   research: { available: boolean; rows: ResearchRow[] }; // what the research pipeline found
-  queue: { city?: string; mode: QueueMode }; // needed to build the "next" URL
+  quickTags: { tag: string; count: number }[]; // most used tags in the whole DB (Shift+1..9 toggle the first nine)
+  queue: Filters; // the active filters, needed to build the "next" / "back" URLs
   alreadyReviewedAt: string | null; // set when you opened a cinema that was reviewed before (Back / stats link)
 }
 
@@ -71,6 +72,7 @@ export function VerifyForm({
   initialValues,
   initialNotes,
   tagSuggestions,
+  quickTags,
   reasons,
   research,
   queue,
@@ -79,7 +81,8 @@ export function VerifyForm({
   const router = useRouter();
   // The cinema the Back button goes to (null = nothing to go back to). The server renders
   // without it; the browser fills it in from sessionStorage right after loading.
-  const trailRaw = useSyncExternalStore(subscribeToNothing, readTrailRaw, () => "");
+  const trailScope = verifyUrl(queue); // one Back trail per filter combination
+  const trailRaw = useSyncExternalStore(subscribeToNothing, () => readTrailRaw(trailScope), () => "");
   const previousId = previousInTrail(trailRaw, cinema.id);
   const [values, setValues] = useState<VerifyValues>(initialValues);
   const [notes, setNotes] = useState(initialNotes);
@@ -125,19 +128,26 @@ export function VerifyForm({
     setValues((prev) => ({ ...prev, tags: addTagTo(prev.tags, tagInput, tagSuggestions) }));
     setTagInput("");
   }
+  // Quick chips: clicking (or Shift+number) adds the tag to this cinema, or removes it again.
+  function toggleTag(tag: string) {
+    setValues((prev) => ({
+      ...prev,
+      tags: prev.tags.includes(tag) ? prev.tags.filter((t) => t !== tag) : cleanList([...prev.tags, tag]),
+    }));
+  }
   function removeTag(tag: string) {
     setValues((prev) => ({ ...prev, tags: prev.tags.filter((t) => t !== tag) }));
   }
 
   function goToNext() {
-    pushTrail(cinema.id); // remember where we were, for the Back button
+    pushTrail(trailScope, cinema.id); // remember where we were, for the Back button
     // "after" = this cinema, so the next page shows the unreviewed cinema after it.
     router.push(verifyUrl({ ...queue, after: cinema.id }));
   }
 
   function goBack() {
     if (!previousId || saving) return;
-    cutTrailAt(previousId); // we are visiting it again, so it is no longer "behind" us
+    cutTrailAt(trailScope, previousId); // we are visiting it again, so it is no longer "behind" us
     router.push(verifyUrl({ ...queue, cinema: previousId }));
   }
 
@@ -183,6 +193,14 @@ export function VerifyForm({
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
+
+      // Shift+1..9: quick tags. e.code is the physical key, because e.key would be "!" or "\"" with Shift.
+      const digit = e.shiftKey ? /^Digit([1-9])$/.exec(e.code) : null;
+      if (digit) {
+        const quick = quickTags[Number(digit[1]) - 1];
+        if (quick) toggleTag(quick.tag);
+        return;
+      }
 
       const key = e.key.toLowerCase();
       const field = VERIFY_FIELDS.find((f) => f.hotkey === key);
@@ -485,6 +503,33 @@ export function VerifyForm({
             ))}
           </datalist>
         </div>
+        {/* Quick tags: the most used tags overall, one click each */}
+        {quickTags.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Quick tags">
+            {quickTags.map(({ tag, count }, i) => {
+              const on = values.tags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  title={`${count} cinemas have this tag`}
+                  onClick={(e) => {
+                    toggleTag(tag);
+                    e.currentTarget.blur(); // so Enter afterwards means "save", not "click again"
+                  }}
+                  className={[
+                    "rounded-full border px-2 py-0.5 text-xs transition-colors",
+                    on ? "border-primary bg-primary/10 font-medium" : "border-border text-muted-foreground",
+                  ].join(" ")}
+                >
+                  {i < 9 && <Kbd>⇧{i + 1}</Kbd>} {tag} <span className="text-muted-foreground">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {(addedTags.length > 0 || removedTags.length > 0) && (
           <p className="mt-1 text-xs text-amber-600">
             {addedTags.map((t) => `+${t}`).join(" ")} {removedTags.map((t) => `−${t}`).join(" ")}

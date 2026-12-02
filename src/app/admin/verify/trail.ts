@@ -4,8 +4,12 @@
  * per browser tab and disappears when the tab is closed; nothing of it goes to
  * the database. Every access is wrapped in try/catch because sessionStorage can
  * be blocked (private windows); the tool then simply has no Back button.
+ *
+ * There is one trail per filter combination (`scope` = the filters' URL), so Back only
+ * ever leads to cinemas that you saw under the filters you have now. Changing a filter
+ * starts a fresh trail; going back to the old filters finds the old trail again.
  */
-const KEY = "verify-trail";
+const KEY_PREFIX = "verify-trail:";
 const MAX_LENGTH = 200;
 
 function parse(raw: string): string[] {
@@ -18,9 +22,9 @@ function parse(raw: string): string[] {
 }
 
 /** The raw stored string; React reads this through useSyncExternalStore. */
-export function readTrailRaw(): string {
+export function readTrailRaw(scope: string): string {
   try {
-    return sessionStorage.getItem(KEY) ?? "";
+    return sessionStorage.getItem(KEY_PREFIX + scope) ?? "";
   } catch {
     return "";
   }
@@ -32,22 +36,22 @@ export function previousInTrail(raw: string, currentId: string): string | null {
 }
 
 /** Remember that we are leaving this cinema. */
-export function pushTrail(id: string): void {
+export function pushTrail(scope: string, id: string): void {
   try {
-    const trail = parse(readTrailRaw());
+    const trail = parse(readTrailRaw(scope));
     if (trail[trail.length - 1] !== id) trail.push(id);
-    sessionStorage.setItem(KEY, JSON.stringify(trail.slice(-MAX_LENGTH)));
+    sessionStorage.setItem(KEY_PREFIX + scope, JSON.stringify(trail.slice(-MAX_LENGTH)));
   } catch {
     // no storage: Back just won't be available
   }
 }
 
 /** Going back to `id`: drop it, and everything after it, from the trail. */
-export function cutTrailAt(id: string): void {
+export function cutTrailAt(scope: string, id: string): void {
   try {
-    const trail = parse(readTrailRaw());
+    const trail = parse(readTrailRaw(scope));
     const index = trail.lastIndexOf(id);
-    if (index >= 0) sessionStorage.setItem(KEY, JSON.stringify(trail.slice(0, index)));
+    if (index >= 0) sessionStorage.setItem(KEY_PREFIX + scope, JSON.stringify(trail.slice(0, index)));
   } catch {
     // ignore
   }

@@ -2,8 +2,15 @@ import "server-only";
 import { supabaseAdmin } from "./supabaseAdmin";
 import type { ResearchInfo } from "./research";
 import { getSuspicionReasons } from "./suspicion";
-import { VERIFY_KEYS, type VerifyValues } from "./verifyFields";
-import type { QueueMode } from "./urls";
+import {
+  PINNED_QUICK_TAGS,
+  QUICK_TAG_COUNT,
+  VERIFY_FIELD_KEYS,
+  VERIFY_KEYS,
+  type VerifyFieldKey,
+  type VerifyValues,
+} from "./verifyFields";
+import type { Filters, QueueMode, QueueStatus } from "./urls";
 
 /** Everything the verify page needs about one cinema. */
 export interface QueueCinema extends VerifyValues {
@@ -84,9 +91,24 @@ export function listCities(all: QueueCinema[]): { city: string; count: number }[
  * variant next to "iSense".
  */
 export function listTags(all: QueueCinema[]): string[] {
+  return listTagCounts(all).map((t) => t.tag);
+}
+
+/** Every tag with the number of cinemas that have it, most used first. */
+export function listTagCounts(all: QueueCinema[]): { tag: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const c of all) for (const tag of c.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
+  return [...counts]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/** The tags for the quick chips: pinned ones first, then the most used, `QUICK_TAG_COUNT` in total. */
+export function listQuickTags(all: QueueCinema[]): { tag: string; count: number }[] {
+  const counts = listTagCounts(all);
+  const pinned = PINNED_QUICK_TAGS.map((tag) => ({ tag, count: counts.find((t) => t.tag === tag)?.count ?? 0 }));
+  const rest = counts.filter((t) => !PINNED_QUICK_TAGS.includes(t.tag));
+  return [...pinned, ...rest].slice(0, QUICK_TAG_COUNT);
 }
 
 /**
@@ -114,13 +136,49 @@ export function buildQueue(
   return rows.sort((a, b) => score(b) - score(a) || ratings(b) - ratings(a));
 }
 
+/** Does the cinema pass the "Has" chips and the tag filter? (City is handled by buildQueue, status separately.) */
+export function matchesSelection(c: QueueCinema, f: Pick<Filters, "has" | "match" | "tags">): boolean {
+  const hasOk =
+    f.has.length === 0 || (f.match === "any" ? f.has.some((k) => c[k]) : f.has.every((k) => c[k]));
+  return hasOk && f.tags.every((t) => c.tags.includes(t));
+}
+
+export function matchesStatus(c: QueueCinema, status: QueueStatus): boolean {
+  return status === "all" || (status === "reviewed") === Boolean(c.verified_at);
+}
+
 /**
- * The cinema to show now: the first UNREVIEWED one after `afterId`,
- * wrapping around to the start. Without `afterId`, simply the first
- * unreviewed one. Returns null when everything is reviewed.
+ * For every flag: how many cinemas have it, among those that pass the city, status and tag
+ * filters (the "Has" chips themselves are left out, so a chip shows what clicking it would add).
+ * `ordered` is already city-filtered.
  */
-export function pickCurrent(queue: QueueCinema[], afterId?: string): QueueCinema | null {
-  const afterIndex = afterId ? queue.findIndex((c) => c.id === afterId) : -1;
-  const rotated = [...queue.slice(afterIndex + 1), ...queue.slice(0, afterIndex + 1)];
-  return rotated.find((c) => !c.verified_at) ?? null;
+export function countFlags(
+  ordered: QueueCinema[],
+  f: Pick<Filters, "tags" | "status">,
+): Record<VerifyFieldKey, number> {
+  const counts = Object.fromEntries(VERIFY_FIELD_KEYS.map((k) => [k, 0])) as Record<VerifyFieldKey, number>;
+  for (const c of ordered) {
+    if (!matchesStatus(c, f.status) || !f.tags.every((t) => c.tags.includes(t))) continue;
+    for (const k of VERIFY_FIELD_KEYS) if (c[k]) counts[k] += 1;
+  }
+  return counts;
+}
+
+/**
+ * The cinema to show now: the first one that passes `keep`, after `afterId`,
+ * wrapping around to the start.
+ *
+ * `ordered` is the full ordered list (city applied, but NOT the other filters). The position of
+ * `afterId` is looked up there, not in the filtered list: the cinema you just saved may already
+ * have dropped out of the filters (it is now reviewed, or you switched its IMAX flag off), and
+ * we still need to know where it was. Returns null when nothing is left.
+ */
+export function pickCurrent(
+  ordered: QueueCinema[],
+  afterId: string | undefined,
+  keep: (c: QueueCinema) => boolean,
+): QueueCinema | null {
+  const afterIndex = afterId ? ordered.findIndex((c) => c.id === afterId) : -1;
+  const rotated = [...ordered.slice(afterIndex + 1), ...ordered.slice(0, afterIndex + 1)];
+  return rotated.find(keep) ?? null;
 }

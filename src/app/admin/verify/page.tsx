@@ -3,15 +3,20 @@ import { buttonVariants } from "@/components/ui/button";
 import {
   MigrationMissingError,
   buildQueue,
+  countFlags,
   listCities,
+  listQuickTags,
   listTags,
   loadAllCinemas,
+  matchesSelection,
+  matchesStatus,
   pickCurrent,
 } from "@/lib/admin/queue";
 import { getResearchIndex } from "@/lib/admin/research";
 import { getSuspicionReasons } from "@/lib/admin/suspicion";
 import { VERIFY_FIELDS, VERIFY_KEYS, type VerifyValues } from "@/lib/admin/verifyFields";
-import { googleMapsUrl, safeWebsiteUrl, verifyUrl, type QueueMode } from "@/lib/admin/urls";
+import { googleMapsUrl, parseFilters, safeWebsiteUrl, verifyUrl } from "@/lib/admin/urls";
+import { FilterBar } from "./FilterBar";
 import type { ResearchRow } from "./ResearchPanel";
 import { VerifyForm } from "./VerifyForm";
 
@@ -29,8 +34,7 @@ function firstValue(v: string | string[] | undefined): string | undefined {
  */
 export default async function VerifyPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const city = firstValue(params.city);
-  const mode: QueueMode = firstValue(params.mode) === "rating" ? "rating" : "suspicious";
+  const filters = parseFilters(params); // city, order, "has" chips, tags, status: all from the URL
   const after = firstValue(params.after);
   const cinemaId = firstValue(params.cinema); // "show exactly this one" (Back button, stats links)
 
@@ -43,11 +47,17 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
   }
 
   const research = getResearchIndex(); // null if the pipeline output isn't on this machine
-  const queue = buildQueue(all, { city, mode, research });
-  const reviewed = queue.filter((c) => c.verified_at).length;
-  // An explicitly requested cinema wins, even if it is already reviewed or outside the city filter.
+  // `ordered` = the city's cinemas in queue order. The rest of the filters are applied on top:
+  //   selection = passes the "Has" chips and tag filter (progress is counted over this),
+  //   queue     = selection AND the status filter (what Save & Next / Skip walk through).
+  const ordered = buildQueue(all, { city: filters.city, mode: filters.mode, research });
+  const selection = ordered.filter((c) => matchesSelection(c, filters));
+  const inQueue = (c: (typeof all)[number]) => matchesSelection(c, filters) && matchesStatus(c, filters.status);
+  const reviewedInSelection = selection.filter((c) => c.verified_at).length;
+  const reviewedOverall = all.filter((c) => c.verified_at).length;
+  // An explicitly requested cinema wins, even if it is reviewed or outside the filters.
   const requested = cinemaId ? all.find((c) => c.id === cinemaId) : undefined;
-  const current = requested ?? pickCurrent(queue, after);
+  const current = requested ?? pickCurrent(ordered, after, inQueue);
 
   // Research rows for the current cinema: only toggles the pipeline has something about.
   // (The pipeline knows "3D yes/no" but not the brand, so has_3d is one extra row.)
@@ -64,7 +74,10 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
         <h1 className="text-2xl font-semibold">Verify cinemas</h1>
         <div className="flex items-center gap-4 text-sm">
           <span className="font-medium tabular-nums">
-            {reviewed} of {queue.length} reviewed
+            {reviewedInSelection} of {selection.length} reviewed
+          </span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            overall {reviewedOverall} of {all.length}
           </span>
           <Link href="/admin/verify/stats" className="underline underline-offset-4">
             Stats
@@ -72,30 +85,12 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
         </div>
       </header>
 
-      {/* A plain GET form: submitting it reloads this page with ?city=...&mode=... */}
-      <form method="get" action="/admin/verify" className="flex flex-wrap items-end gap-3 text-sm">
-        <label className="flex flex-col gap-1">
-          City
-          <select name="city" defaultValue={city ?? ""} className="h-8 rounded-lg border border-border bg-background px-2">
-            <option value="">All cities</option>
-            {listCities(all).map((c) => (
-              <option key={c.city} value={c.city}>
-                {c.city} ({c.count})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          Order
-          <select name="mode" defaultValue={mode} className="h-8 rounded-lg border border-border bg-background px-2">
-            <option value="suspicious">Suspicious first, then rating count</option>
-            <option value="rating">Rating count only</option>
-          </select>
-        </label>
-        <button type="submit" className={buttonVariants({ variant: "outline" })}>
-          Apply
-        </button>
-      </form>
+      <FilterBar
+        filters={filters}
+        cities={listCities(all)}
+        flagCounts={countFlags(ordered, filters)}
+        allTags={listTags(all)}
+      />
 
       {current ? (
         <VerifyForm
@@ -121,21 +116,26 @@ export default async function VerifyPage({ searchParams }: { searchParams: Searc
             VERIFY_KEYS.map((key) => [key, current[key]]),
           ) as unknown as VerifyValues}
           tagSuggestions={listTags(all)}
+          quickTags={listQuickTags(all)}
           initialNotes={current.verified_notes ?? ""}
           reasons={getSuspicionReasons(current, researchInfo)}
           research={{ available: research !== null, rows: researchRows }}
-          queue={{ city, mode }}
+          queue={filters}
           alreadyReviewedAt={requested?.verified_at ?? null}
         />
       ) : (
         <div className="rounded-xl border border-border p-6">
-          <p className="font-medium">Everything in this queue is reviewed.</p>
+          <p className="font-medium">
+            {selection.length === 0
+              ? "No cinemas match these filters."
+              : "Nothing left here: every cinema in this selection is done."}
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Pick another city, or look at the{" "}
+            Change the filters above, or look at the{" "}
             <Link href="/admin/verify/stats" className="underline">stats</Link>.
           </p>
-          <Link href={verifyUrl({ mode })} className={buttonVariants({ variant: "outline" }) + " mt-4"}>
-            Back to all cities
+          <Link href={verifyUrl({})} className={buttonVariants({ variant: "outline" }) + " mt-4"}>
+            Reset filters
           </Link>
         </div>
       )}

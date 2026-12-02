@@ -51,6 +51,8 @@
  *      Hamburg's 2018 UCI press release mentions "almost 230 m²" (consistent
  *      with 20.9 × 11), but the PDF is no longer online.
  *  - Dresden: KinoNow only (hall opened July 2026).
+ *  - Berlin-Tegel: 18.5 × 10.1 m, IMAX with Laser, 1.90:1, as told by the site
+ *      owner (2026-11-30). Opens by the end of 2026; no published source read yet.
  *  - KinoNow's own area column does not always match its width × height
  *      (Neu-Ulm 240 vs 220 m², Dresden 190 vs 180, Kassel 185 vs 182). The
  *      charts and the blog text use width × height, so these are marked as
@@ -121,6 +123,7 @@ export interface ImaxVenue {
   slug: string;
   cinema: string;
   city: string;
+  area: number;
   /** Sources for this cinema's facts, see `CinemaSource`. Empty / omitted = none yet. */
   sources?: CinemaSource[];
   image: CinemaImageInfo;
@@ -132,6 +135,7 @@ export interface ScreenDimensions {
   city: string;
   widthM: number;
   heightM: number;
+  area: number;
   /** Shown as a tooltip / screen-reader text, not drawn on the chart. */
   format: string;
   verified: boolean;
@@ -149,6 +153,7 @@ export const REFERENCE_SCREEN: ScreenDimensions = {
   city: "Annahme",
   widthM: 12,
   heightM: 5,
+  area: 60,
   format: "Platzhalter für einen durchschnittlichen Saal",
   verified: false,
 };
@@ -163,8 +168,9 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     slug: "cinestar-centro-oberhausen",
     cinema: "CineStar im CentrO",
     city: "Oberhausen",
-    widthM: 17.7,
-    heightM: 9.3,
+    widthM: 17.71,
+    heightM: 9.32,
+    area: 165,
     format: "IMAX with Laser, 1,90:1 (Maße geschätzt)",
     verified: false,
     sources: [
@@ -187,6 +193,7 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     city: "Bochum",
     widthM: 18,
     heightM: 9.5,
+    area: 170,
     format: "IMAX Xenon 2K, 1,90:1",
     verified: false,
     sources: [
@@ -207,8 +214,9 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     slug: "filmpalast-kassel",
     cinema: "Filmpalast Kassel",
     city: "Kassel",
-    widthM: 18.7,
-    heightM: 9.9,
+    widthM: 18.6,
+    heightM: 9.8,
+    area: 185,
     format: "IMAX with Laser, 1,90:1",
     verified: false,
     sources: [
@@ -225,16 +233,39 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     },
   },
   {
+    // Not open yet (announced for the end of 2026). Dimensions as given by the
+    // site owner; no published source has been read, so verified stays false.
+    // The cinema name is a placeholder until the operator is confirmed.
+    slug: "berlin-tegel",
+    cinema: "Kino in Berlin-Tegel",
+    city: "Berlin",
+    widthM: 18.75,
+    heightM: 9.87,
+    area: 187,
+    format: "IMAX with Laser, 1,90:1",
+    verified: false,
+    image: {
+      src: "berlin-tegel.jpg",
+    alt: "CineStar Berlin Tegel Außenansicht",
+    title: "Tegel Am Borsigturm Cine Star",
+    author: "Fridolin freudenfett",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Tegel_Am_Borsigturm_Cine_Star.JPG",
+    },
+  },
+  {
     slug: "cineplex-kristallpalast-dresden",
     cinema: "Cineplex Kristallpalast",
     city: "Dresden",
     widthM: 19,
     heightM: 10,
+    area: 190,
     format: "IMAX with Laser, 1,90:1",
     verified: false,
     sources: [
       {label: "Cineplex", url: "https://www.cineplex.de/dresden/cineplex-kristallpalast/infos-und-preise/", note: "Fläche laut Betreiber"},
-      {label: "mdr", url: "https://www.mdr.de/sachsen/dresden/kinos/cineplex-kristallpalast-dresden-eroeffnung-100.html"}
+      {label: "mdr", url: "https://www.mdr.de/nachrichten/sachsen/dresden/dresden-radebeul/filme-,imax-kino-100.html"}
     ],
         image: {
     src: "UFA-Kristallpalast.jpg",
@@ -252,6 +283,7 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     city: "Dortmund",
     widthM: 20.04,
     heightM: 10.15,
+    area: 203,
     format: "IMAX with Laser, 1,90:1",
     verified: false,
     sources: [
@@ -273,8 +305,9 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     slug: "cinestar-leipzig",
     cinema: "CineStar Leipzig",
     city: "Leipzig",
-    widthM: 20,
+    widthM: 20.0,
     heightM: 10.19,
+    area: 204,
     format: "IMAX with Laser, 1,90:1",
     verified: true,
     sources: [
@@ -294,8 +327,9 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     slug: "uci-kinowelt-duesseldorf",
     cinema: "UCI Kinowelt",
     city: "Düsseldorf",
-    widthM: 20,
+    widthM: 20.0,
     heightM: 10.5,
+    area: 210,
     format: "IMAX with Laser, 1,90:1",
     verified: false,
     sources: [
@@ -313,33 +347,12 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     },
   },
   {
-    slug: "dietrich-theater-neu-ulm",
-    cinema: "Dietrich Theater",
-    city: "Neu-Ulm",
-    widthM: 20,
-    heightM: 11,
-    format: "IMAX with Laser, 1,90:1",
-    verified: false,
-    sources: [
-      {label: "Cineplex", url: "https://www.cineplex.de/neu-ulm/dietrichtheater-neuulm/infos-und-preise/", note: "Fläche laut Betreiber"},
-      {label: "Cineplex Archiv", url: "https://web.archive.org/web/20251028222958/https://www.cineplex.de/infos/imax/3240/neu-ulm/", note: "Fläche laut Betreiber"},
-    ],
-        image: {
-    src: "dietrich-theater.jpg",
-    alt: "Ansicht des Kinos „Dietrich Theater“ in Neu-Ulm von der Europastraße aus ",
-    title: "Dietrich Theater (Neu-Ulm)",
-    author: "-stk",
-    license: "CC BY-SA 4.0",
-    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
-    sourceUrl: "https://commons.wikimedia.org/wiki/File:Dietrich_Theater_(Neu-Ulm).jpg",
-    },
-  },
-  {
     slug: "uci-kinowelt-wandsbek-hamburg",
     cinema: "UCI Kinowelt Wandsbek",
     city: "Hamburg",
     widthM: 20.9,
     heightM: 11,
+    area: 230,
     format: "IMAX Xenon 2K, 1,90:1",
     verified: false,
     sources: [
@@ -357,11 +370,35 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     },
   },
   {
+    slug: "dietrich-theater-neu-ulm",
+    cinema: "Dietrich Theater",
+    city: "Neu-Ulm",
+    widthM: 21.35,
+    heightM: 11.24,
+    area: 240.0,
+    format: "IMAX with Laser, 1,90:1",
+    verified: false,
+    sources: [
+      {label: "Cineplex", url: "https://www.cineplex.de/neu-ulm/dietrichtheater-neuulm/infos-und-preise/", note: "Fläche laut Betreiber"},
+      {label: "Cineplex Archiv", url: "https://web.archive.org/web/20251028222958/https://www.cineplex.de/infos/imax/3240/neu-ulm/", note: "Fläche laut Betreiber"},
+    ],
+        image: {
+    src: "dietrich-theater.jpg",
+    alt: "Ansicht des Kinos „Dietrich Theater“ in Neu-Ulm von der Europastraße aus ",
+    title: "Dietrich Theater (Neu-Ulm)",
+    author: "-stk",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Dietrich_Theater_(Neu-Ulm).jpg",
+    },
+  },
+  {
     slug: "cinestar-metropolis-frankfurt",
     cinema: "CineStar Metropolis",
     city: "Frankfurt am Main",
     widthM: 21.34,
     heightM: 11.3,
+    area: 241,
     format: "IMAX with Laser, 1,90:1",
     verified: true,
     sources: [
@@ -383,9 +420,13 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     city: "Bad Oeynhausen",
     widthM: 21.3,
     heightM: 11.65,
+    area: 248,
     format: "IMAX with Laser, 1,90:1",
     verified: false,
-    sources: [],
+    sources: [
+      {label: "UCI Kinowelt", url: "https://www.uci-kinowelt.de/kinoinformation/bad-oeynhausen/73"},
+      {label: "Wikipedia", url: "https://de.wikipedia.org/wiki/IMAX#Aktuelle_Installationen"}
+    ],
         image: {
     src: "",
     alt: "",
@@ -402,9 +443,13 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     city: "Berlin",
     widthM: 22.3,
     heightM: 13.5,
+    area: 300,
     format: "IMAX with Laser, 1,90:1",
     verified: false,
-    sources: [],
+    sources: [
+      {label: "UCI Kinowelt", url: "https://www.uci-kinowelt.de/kinoinformation/berlin-east-side-gallery/82"},
+      {label: "Kinokompendium", url: "https://www.kinokompendium.de/uci_luxe_east_side_gallery_berlin.htm"}
+    ],
         image: {
     src: "UCI-mercedes-berlin.jpg",
     alt: "Friedrichshain Mercedes-Platz ",
@@ -421,9 +466,12 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     city: "Karlsruhe",
     widthM: 22.3,
     heightM: 15.8,
+    area: 353,
     format: "IMAX GT Laser, 1,43:1",
     verified: false,
-    sources: [],
+    sources: [
+    {label: "Filmpalast am ZKM", url: "https://filmpalast.net/unser-kino/"}
+    ],
         image: {
     src: "filmpalast-karlsruhe.jpg",
     alt: "Außenansicht des Filmpalasts am ZKM in Karlsruhe",
@@ -440,9 +488,12 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     city: "Sinsheim",
     widthM: 27,
     heightM: 22,
+    area: 594,
     format: "IMAX GT Laser, 1,43:1",
     verified: false,
-    sources: [],
+    sources: [
+      {label: "Technik Museum Sinsheim", url: "https://www.technik-museum.de/de/imax/"},
+    ],
         image: {
     src: "IMAX-sinsheim.jpg",
     alt: "Außenansicht des Technik-Museums in Sinsheim",
@@ -459,9 +510,12 @@ export const IMAX_SCREENS: ImaxScreen[] = [
     city: "Leonberg",
     widthM: 38.8,
     heightM: 21,
+    area: 815,
     format: "IMAX with Laser, 1,90:1",
     verified: true,
-    sources: [],
+    sources: [
+      {label: "Traumpalast Leonberg", url: "https://leonberg.traumpalast.de/index.php/PID/11385.html", note: "Fläche laut Betreiber"},
+    ],
         image: {
     src: "traumpalast-leonberg.jpg",
     alt: "Das IMAX-Kino im Traumpalast in Leonberg ",
@@ -483,6 +537,7 @@ export const IMAX_DOME: ImaxVenue = {
   slug: "technik-museum-speyer",
   cinema: "Technik Museum Speyer",
   city: "Speyer",
+  area: 800, // rough estimate
     sources: [],
           image: {
     src: "IMAX-speyer.jpg",

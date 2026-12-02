@@ -75,6 +75,14 @@ export function orderLanguages(list: string[]): string[] {
 export const isKnownLanguage = (value: string) => KNOWN_LANGUAGES.includes(value);
 
 /** Number of screens (`cinemas.screen_count`): a whole number from 1 up, or null = unknown. */
+/**
+ * Quick-tag chips under the Tags input: the most used tags in the whole database, shown with
+ * Shift+1..9 shortcuts (the first nine). Tags listed in PINNED_QUICK_TAGS always come first,
+ * however rarely they are used; write them exactly as they are spelled in the database.
+ */
+export const QUICK_TAG_COUNT = 12;
+export const PINNED_QUICK_TAGS: string[] = [];
+
 export const SCREEN_COUNT_HOTKEY = "c";
 export const MAX_SCREEN_COUNT = 50;
 

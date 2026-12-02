@@ -1,25 +1,79 @@
+import { VERIFY_FIELD_KEYS, type VerifyFieldKey } from "./verifyFields";
+
 /**
- * The queue's state lives in the URL, not in a database or React state:
- *   city  = only this city (empty = all)
- *   mode  = "suspicious" (default) or "rating"
- *   after = "show the next unreviewed cinema AFTER this id" - this is how
- *           Skip works without having to remember skipped ids anywhere.
- *   cinema = "show exactly this cinema", even if it is already reviewed. Used by
- *           the Back button and by the links on the stats page.
+ * The queue's state lives in the URL, not in a database or React state, so a
+ * filtered view can be bookmarked and survives a reload:
+ *   city   = only this city (empty = all)
+ *   mode   = "suspicious" (default) or "rating" (the Order select)
+ *   has    = comma-separated flag keys that must be true, e.g. has_70mm,has_35mm
+ *   match  = "all" (default: every selected flag) or "any" (at least one)
+ *   tag    = a tag the cinema must have; repeat the param for several (AND)
+ *   status = "unreviewed" (default), "reviewed" or "all"
+ *   after  = "show the next cinema AFTER this id" - this is how Skip and Save & Next
+ *            work without remembering anything anywhere.
+ *   cinema = "show exactly this cinema", even if it is reviewed or outside the filters.
+ *            Used by the Back button and by the links on the stats page.
  */
 export type QueueMode = "suspicious" | "rating";
+export type QueueStatus = "unreviewed" | "reviewed" | "all";
+export type MatchMode = "all" | "any";
 
-export interface QueueParams {
+/** Everything that decides WHICH cinemas are in the queue. */
+export interface Filters {
   city?: string;
-  mode?: QueueMode;
+  mode: QueueMode;
+  has: VerifyFieldKey[];
+  match: MatchMode;
+  tags: string[];
+  status: QueueStatus;
+}
+
+export interface QueueParams extends Partial<Filters> {
   after?: string;
   cinema?: string;
 }
 
-export function verifyUrl({ city, mode, after, cinema }: QueueParams): string {
+export const DEFAULT_FILTERS: Filters = {
+  mode: "suspicious",
+  has: [],
+  match: "all",
+  tags: [],
+  status: "unreviewed",
+};
+
+const MAX_FILTER_TAGS = 10;
+
+type RawParams = Record<string, string | string[] | undefined>;
+
+/** Reads the filters out of the page's search params; anything unknown falls back to the default. */
+export function parseFilters(params: RawParams): Filters {
+  const all = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
+  const first = all(params.city)[0] || undefined;
+
+  const hasRaw = all(params.has).flatMap((v) => v.split(","));
+  const has = VERIFY_FIELD_KEYS.filter((key) => hasRaw.includes(key)); // known keys only, in a stable order
+
+  const status = all(params.status)[0];
+  return {
+    city: first,
+    mode: all(params.mode)[0] === "rating" ? "rating" : "suspicious",
+    has,
+    match: all(params.match)[0] === "any" ? "any" : "all",
+    tags: [...new Set(all(params.tag).map((t) => t.trim()).filter(Boolean))].slice(0, MAX_FILTER_TAGS),
+    status: status === "reviewed" || status === "all" ? status : "unreviewed",
+  };
+}
+
+export function verifyUrl({ city, mode, has, match, tags, status, after, cinema }: QueueParams): string {
   const query = new URLSearchParams();
   if (city) query.set("city", city);
   if (mode) query.set("mode", mode);
+  if (status) query.set("status", status);
+  if (has && has.length > 0) {
+    query.set("has", has.join(","));
+    if (match === "any") query.set("match", "any");
+  }
+  for (const tag of tags ?? []) query.append("tag", tag);
   if (after) query.set("after", after);
   if (cinema) query.set("cinema", cinema);
   const qs = query.toString();
