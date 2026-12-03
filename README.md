@@ -57,3 +57,13 @@ heroImage:
 4. Without `heroImage` the post gets a compact text-only header.
 
 The shape is defined once in `src/types/blog.ts`, the hero is `src/components/blog/PostHero.tsx`, and the credit line is `src/components/blog/ImageCredit.tsx` (also used by `CinemaImage`). Hero text and body text share their left edge through `src/components/blog/postLayout.ts`; change the column widths there only.
+
+## Credited images inside a post
+
+For photos in the article body, add an entry to `src/lib/postImages.ts` (a template is in the comment at the top; same fields as `heroImage`) and place it in the .mdx file:
+
+```mdx
+<PostImage id="my-photo" caption="Optional visible description" />
+```
+
+It renders the photo (text-column width) with the optional `caption` above the same credit line as the hero and the IMAX photos (`Foto: „<title>“ von <author>, <license>`). An unknown id fails the build; empty credit fields show an orange warning in `npm run dev` only. A plain `![alt](/images/...)` still works but has no credit line.

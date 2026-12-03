@@ -4,6 +4,7 @@ import { ImaxScreens } from "@/components/blog/ImaxScreens";
 import { ImaxScreenCompare } from "@/components/blog/ImaxScreenCompare";
 import { CinemaImage } from "@/components/blog/CinemaImage";
 import { CinemaSources } from "@/components/blog/CinemaSources";
+import { PostImage } from "@/components/blog/PostImage";
 import { TEXT_COLUMN } from "@/components/blog/postLayout";
 
 /**
@@ -29,6 +30,7 @@ export const mdxComponents: MDXComponents = {
   ImaxScreenCompare,
   CinemaImage,
   CinemaSources,
+  PostImage,
   h2: ({ children }) => (
     <h2
       className={`${TEXT_COLUMN} mt-12 mb-4 text-2xl font-bold tracking-tight text-foreground first:mt-0`}
