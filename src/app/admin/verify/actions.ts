@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { assertAdminEnabled } from "@/lib/admin/guard";
 import { isLocalRequest } from "@/lib/admin/localOnly";
 import { saveVerification, type SaveResult } from "@/lib/admin/saveVerification";
 import {
@@ -25,7 +26,7 @@ const MAX_LANGUAGE_LENGTH = 20;
  * A Server Action is a function that runs on the server but can be called
  * from a Client Component like a normal async function (Next.js turns the
  * call into a POST request for us). Anyone who can reach the server can
- * call it directly, so it re-checks "local only" and validates its input
+ * call it directly, so it re-checks "admin enabled" and "local only" and validates its input
  * instead of trusting the form.
  */
 export async function saveCinemaAction(input: {
@@ -33,6 +34,7 @@ export async function saveCinemaAction(input: {
   values: Record<string, unknown>;
   notes: string;
 }): Promise<SaveResult> {
+  assertAdminEnabled(); // 404 when the admin tools are off (also on Vercel)
   if (!(await isLocalRequest())) return { ok: false, error: "Not allowed." };
 
   if (typeof input.cinemaId !== "string" || input.cinemaId.length === 0) {

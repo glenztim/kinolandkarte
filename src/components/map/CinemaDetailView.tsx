@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ComponentType } from "react";
+import { useRef, useState, type ComponentType } from "react";
+import Image from "next/image";
 import {
   Armchair,
   ArrowLeft,
@@ -18,12 +19,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getFallbackImage } from "@/lib/cinemaFallbackImage";
+import { IMAGE_VARIANT, getImageUrl } from "@/lib/imageUrl";
+import { BLUR_DATA_URL } from "@/lib/imagePlaceholder";
 import {
   PRIMARY_FORMAT_PRIORITY,
   getFeatureDescription,
 } from "@/lib/featureDescriptions";
 import { CinemaFeatureSections } from "@/components/map/CinemaFeatures";
 import { CinemaOpeningHours } from "@/components/map/CinemaOpeningHours";
+import { CinemaImageCredit } from "@/components/map/CinemaImageCredit";
+import { ImageLightbox } from "@/components/map/ImageLightbox";
 import type { CinemaDetails } from "@/types/cinema";
 import { ScrollArea } from "../ui/scroll-area";
 
@@ -259,39 +264,76 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
   const inceptionYear = getInceptionYear(cinema.inception);
   const heritageLabel = getHeritageLabel(cinema.heritage_status);
   const hasStats = cinema.screen_count !== null || cinema.total_capacity !== null;
-  //const primaryImage =
-  //  cinema.cinema_images.find((image) => image.is_primary) ??
-  //  cinema.cinema_images[0];
-  //const heroImageSrc = primaryImage?.url ?? getFallbackImage(cinema);
 
   // 1. Image Resolution & Error State
   const [hasError, setHasError] = useState(false);
-  const primaryImage =
-    cinema.cinema_images.find((image) => image.is_primary) ??
-    cinema.cinema_images[0];
 
-  // Every image not used as the hero. `cinema_images` is the single source
-  // for both the primary and the gallery (is_primary splits them), so this is
-  // the data a future "alle Fotos" gallery renders — see the boundary below.
-  const galleryImages = cinema.cinema_images.filter(
-    (image) => image.id !== primaryImage?.id,
-  );
+  // The API returns only approved photos with complete attribution, primary
+  // first (see toDisplayImages); a cinema without any gets an empty array.
+  const lightboxImages = cinema.cinema_images;
+  const primaryImage = lightboxImages[0];
+
+  // Every approved photo except the hero.
+  const galleryImages = lightboxImages.slice(1);
+
+  // Lightbox state: `null` = closed, a number = open at that image. The hero
+  // is index 0, the gallery follows, so the "+N weitere" badge opens at 1.
+  // Mounting <ImageLightbox> opens the dialog; see that component.
+  const [lightboxStart, setLightboxStart] = useState<number | null>(null);
+  // The element that opened the lightbox, to hand focus back on close. A ref,
+  // not state: changing it must not re-render anything.
+  const lightboxTriggerRef = useRef<HTMLElement | null>(null);
+
+  const openLightbox = (startIndex: number, trigger: HTMLElement) => {
+    lightboxTriggerRef.current = trigger;
+    setLightboxStart(startIndex);
+  };
+  const closeLightbox = () => {
+    setLightboxStart(null);
+    lightboxTriggerRef.current?.focus();
+  };
 
   // Only ~7% of rows have a backfilled description, so null is the normal
   // case and the section is hidden entirely rather than showing an empty one.
   const wikipediaDescription = cinema.wikipedia_description?.trim();
 
-  // If a primary image exists AND hasn't failed loading, treat it as a WikiData/remote image
-  const isWikiDataImage = Boolean(primaryImage?.url) && !hasError;
-  const heroImageSrc = isWikiDataImage
-    ? primaryImage.url
-    : getFallbackImage(cinema);
+  // The panel shows the 800 px file from the bucket. If the cinema has no
+  // approved photo, or the file failed to load, the category picture is used
+  // (without credit badge, lightbox or "+N weitere").
+  const heroPhotoSrc = primaryImage
+    ? getImageUrl(primaryImage.storage_key, IMAGE_VARIANT.panel)
+    : null;
+  const hasPhoto = heroPhotoSrc !== null && !hasError;
+  const heroImageSrc = hasPhoto ? heroPhotoSrc : getFallbackImage(cinema);
 
-  // Extract attribution metadata from primaryImage
-  const attributionSource = primaryImage?.source ?? "WikiData";
-  const imageCaption = primaryImage?.caption ?? cinema.name;
+  // `fill` inside the fixed-height hero box (h-40, cropped with object-cover), so
+  // nothing shifts while loading. The photo is `unoptimized`: the bucket file is
+  // already resized, so Next's image optimizer is not involved. The category
+  // fallback is a local file and still goes through the optimizer (`sizes` =
+  // rendered width: the 380 px card on desktop, the full sheet width on mobile).
+  // Lazy loading is next/image's default. `key` resets the component when it
+  // swaps from the photo to the fallback.
+  // Inside the lightbox button the button's aria-label names the control, so
+  // the img is decorative there (alt=""); the plain fallback image keeps its alt.
+  const heroImage = (
+    <Image
+      key={heroImageSrc}
+      src={heroImageSrc}
+      alt={hasPhoto ? "" : cinema.name}
+      fill
+      sizes="(min-width: 768px) 380px, 100vw"
+      unoptimized={hasPhoto}
+      placeholder={hasPhoto ? "blur" : "empty"}
+      blurDataURL={primaryImage?.blur_data_url ?? BLUR_DATA_URL}
+      onError={() => setHasError(true)}
+      className={cn(
+        "object-cover",
+        hasPhoto && "filter contrast-110 brightness-95 saturate-85 sepia-[0.15]",
+      )}
+    />
+  );
 
-  const directionsHref = `https://www.google.com/maps/dir/?api=1&destination=${cinema.latitude},${cinema.longitude}`;
+  const directionsHref =`https://www.google.com/maps/dir/?api=1&destination=${cinema.latitude},${cinema.longitude}`;
 
   /**
    * "Teilen" action. Prefers the native share sheet (mobile, Safari); where
@@ -377,54 +419,59 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
         <div className="p-4 pb-0">
           {/* 3. Hero Image Container */}
           <div className="relative h-40 w-full overflow-hidden rounded-lg bg-slate-900">
-            <img
-              src={heroImageSrc}
-              alt={primaryImage?.caption ?? cinema.name}
-              onError={() => setHasError(true)}
-              className={`h-full w-full object-cover ${
-                isWikiDataImage
-                  ? "filter contrast-110 brightness-95 saturate-85 sepia-[0.15]"
-                  : ""
-              }`}
-            />
+            {/* The photo itself is the click target for the lightbox. A real
+                <button> (not an onClick on the img) so it is keyboard
+                focusable. The badges below are siblings, not children: links
+                and buttons must not be nested inside another button. */}
+            {hasPhoto ? (
+              <button
+                type="button"
+                onClick={(event) => openLightbox(0, event.currentTarget)}
+                aria-label={`Foto von ${cinema.name} vergrößern`}
+                aria-haspopup="dialog"
+                className="absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              >
+                {heroImage}
+              </button>
+            ) : (
+              heroImage
+            )}
 
-            {/* 4. Tint Overlay for WikiData images only */}
-            {isWikiDataImage && (
+            {/* 4. Tint overlay for photos only (not for the category picture) */}
+            {hasPhoto && (
               <div className="absolute inset-0 bg-linear-to-t from-amber-950/40 via-transparent to-indigo-950/20 mix-blend-multiply pointer-events-none" />
             )}
 
-            {/*
-              GALLERY BOUNDARY — the future "alle Fotos" viewer mounts here
-              and renders `galleryImages`. Deliberately a static count badge
-              for now rather than a button, so it surfaces that more photos
-              exist without shipping a control that does nothing.
-            */}
+            {/* "+N weitere Aufnahmen": opens the lightbox at the second photo. */}
             {galleryImages.length > 0 && (
-              <div className="absolute top-2 left-2 z-10 rounded bg-black/60 px-2 py-0.5 text-[10px] whitespace-nowrap text-white/80 backdrop-blur-md">
+              <button
+                type="button"
+                onClick={(event) => openLightbox(1, event.currentTarget)}
+                aria-haspopup="dialog"
+                className="absolute top-2 left-2 z-10 cursor-pointer rounded bg-black/60 px-2 py-0.5 text-[10px] whitespace-nowrap text-white/80 backdrop-blur-md transition-colors hover:bg-black/80 hover:text-white focus-visible:outline-2 focus-visible:outline-primary"
+              >
                 +{galleryImages.length} weitere{" "}
                 {galleryImages.length === 1 ? "Aufnahme" : "Aufnahmen"}
-              </div>
+              </button>
             )}
 
-            {/* WikiData Attribution Badge */}
-            {isWikiDataImage && (
-              <div
-                className="absolute bottom-2 right-2 z-10 flex max-w-[80%] items-center gap-1 rounded bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur-md transition-opacity hover:bg-black/80 hover:text-white"
-                title={primaryImage?.caption ?? undefined}
-              >
-                <span className="truncate">Quelle: {imageCaption}</span>
-                <a
-                  href={primaryImage.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ml-1 underline decoration-white/40 hover:decoration-white"
-                >
-                  ↗
-                </a>
+            {/* Attribution badge: author, license (link), Commons link (↗) */}
+            {hasPhoto && primaryImage && (
+              <div className="absolute right-2 bottom-2 z-10 max-w-[85%] rounded bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur-md transition-colors hover:bg-black/80 hover:text-white">
+                <CinemaImageCredit image={primaryImage} compact />
               </div>
             )}
           </div>
         </div>
+
+        {lightboxStart !== null && lightboxImages.length > 0 && (
+          <ImageLightbox
+            images={lightboxImages}
+            startIndex={Math.min(lightboxStart, lightboxImages.length - 1)}
+            title={cinema.name}
+            onClose={closeLightbox}
+          />
+        )}
 
         {/* Action Row */}
         <div className="grid grid-cols-4 gap-2 p-4">

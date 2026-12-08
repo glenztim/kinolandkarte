@@ -53,6 +53,8 @@ next-env.d.ts
 /data/wikidata-images.json
 /data/wikidata.json
 /data/wikimedia_images_cache.json
+# photo pipeline work folder: metadata cache, reports, resized WebP files, manifest
+/data/commons-images/
 
 # scripts for data collection
 /scripts/

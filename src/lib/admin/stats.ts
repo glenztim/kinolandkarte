@@ -1,5 +1,5 @@
 import "server-only";
-import { supabaseAdmin } from "./supabaseAdmin";
+import { getSupabaseAdmin } from "./supabaseAdmin";
 import { MigrationMissingError } from "./queue";
 
 /** Logged values: booleans (flags), a 3D brand or null (has_3d), or a list (tags). */
@@ -20,7 +20,7 @@ export async function loadLog(): Promise<LogEntry[]> {
   const all: LogEntry[] = [];
 
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await getSupabaseAdmin()
       .from("cinema_verification_log")
       .select("cinema_id, field, old_value, new_value, changed_at, cinemas(name, city)")
       .order("changed_at", { ascending: false })
@@ -41,7 +41,7 @@ export async function loadLog(): Promise<LogEntry[]> {
 
 /** How many cinemas have been reviewed so far (verified_at is set). */
 export async function countVerified(): Promise<number> {
-  const { count, error } = await supabaseAdmin
+  const { count, error } = await getSupabaseAdmin()
     .from("cinemas")
     .select("id", { count: "exact", head: true })
     .not("verified_at", "is", null);
@@ -61,7 +61,7 @@ export interface ReviewedCinema {
  * contains cinemas that were confirmed without any correction.
  */
 export async function loadRecentlyReviewed(limit: number): Promise<ReviewedCinema[]> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from("cinemas")
     .select("id, name, city, verified_at")
     .not("verified_at", "is", null)

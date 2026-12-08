@@ -1,5 +1,5 @@
 import "server-only";
-import { supabaseAdmin } from "./supabaseAdmin";
+import { getSupabaseAdmin } from "./supabaseAdmin";
 import type { ResearchInfo } from "./research";
 import { getSuspicionReasons } from "./suspicion";
 import {
@@ -52,7 +52,7 @@ export async function loadAllCinemas(): Promise<QueueCinema[]> {
   const all: QueueCinema[] = [];
 
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await getSupabaseAdmin()
       .from("cinemas")
       .select(COLUMNS)
       .order("id") // stable order, so pages don't overlap

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { IMAGE_COLUMNS, toDisplayImages } from "@/lib/cinemaImages";
+import type { CinemaImageRow } from "@/lib/cinemaImages";
 import type {
   CinemaDetails,
   CinemaFeatureMap,
@@ -10,9 +12,11 @@ import type {
 /**
  * Full detail record for a single cinema.
  *
- * This runs server-side because `cinema_opening_hours` is not readable by the
- * anon role — the browser client would silently receive an empty array. The
- * service-role client in `lib/supabase/server` can read it.
+ * Runs server-side with the anon-key client in `lib/supabase/server` (the live
+ * site has no service-role key). Every table embedded below therefore needs an
+ * anon SELECT policy: see supabase/migrations/20261208000000_anon_read_policies.sql.
+ * Without one (e.g. `cinema_opening_hours`) PostgREST does not fail, it silently
+ * returns an empty array.
  */
 
 const CINEMA_COLUMNS = `
@@ -24,7 +28,7 @@ const CINEMA_COLUMNS = `
   google_rating, google_user_ratings_total, wikipedia_description,
   amenities, accessibility, opening_hours,
   auditoriums (id, cinema_id, name, seats, projection_types, sound_system),
-  cinema_images (id, cinema_id, url, caption, source, is_primary),
+  cinema_images (${IMAGE_COLUMNS}),
   cinema_opening_hours (day_of_week, opens_at, closes_at, is_closed,
     is_twenty_four_hours, is_open_ended, raw_text)
 `;
@@ -111,6 +115,7 @@ export async function GET(
     opening_hours: rawOpeningHours,
     amenities: rawAmenities,
     accessibility: rawAccessibility,
+    cinema_images: rawImages,
     ...rest
   } = data as Record<string, unknown>;
 
@@ -126,7 +131,11 @@ export async function GET(
       | "opening_hours"
       | "opening_hours_rows"
       | "reviews"
+      | "cinema_images"
     >),
+    // Only approved photos with complete attribution reach the client; see
+    // toDisplayImages. A cinema without any gets an empty array.
+    cinema_images: toDisplayImages((rawImages as CinemaImageRow[]) ?? []),
     amenities: cleanFeatureMap(rawAmenities),
     accessibility: cleanFeatureMap(rawAccessibility),
     opening_hours: parseOpeningHoursMeta(rawOpeningHours),

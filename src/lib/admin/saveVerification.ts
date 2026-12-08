@@ -1,5 +1,5 @@
 import "server-only";
-import { supabaseAdmin } from "./supabaseAdmin";
+import { getSupabaseAdmin } from "./supabaseAdmin";
 import { VERIFY_KEYS, isKnownLanguage, valuesEqual, type VerifyValues } from "./verifyFields";
 
 export type SaveResult = { ok: true; changed: number } | { ok: false; error: string };
@@ -24,7 +24,7 @@ export async function saveVerification(input: {
   const { cinemaId, values, notes } = input;
 
   // 1. current values
-  const { data: current, error: readError } = await supabaseAdmin
+  const { data: current, error: readError } = await getSupabaseAdmin()
     .from("cinemas")
     .select(VERIFY_KEYS.join(","))
     .eq("id", cinemaId)
@@ -52,7 +52,7 @@ export async function saveVerification(input: {
   // 3. log
   let logIds: string[] = [];
   if (logRows.length > 0) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await getSupabaseAdmin()
       .from("cinema_verification_log")
       .insert(logRows)
       .select("id");
@@ -67,11 +67,11 @@ export async function saveVerification(input: {
   patch.verified_at = new Date().toISOString();
   patch.verified_notes = notes || null;
 
-  const { error: updateError } = await supabaseAdmin.from("cinemas").update(patch).eq("id", cinemaId);
+  const { error: updateError } = await getSupabaseAdmin().from("cinemas").update(patch).eq("id", cinemaId);
 
   if (updateError) {
     if (logIds.length > 0) {
-      await supabaseAdmin.from("cinema_verification_log").delete().in("id", logIds);
+      await getSupabaseAdmin().from("cinema_verification_log").delete().in("id", logIds);
     }
     return { ok: false, error: `Update failed (nothing saved): ${updateError.message}` };
   }

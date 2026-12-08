@@ -13,6 +13,10 @@
     "build:staging": "node scripts/02-build-staging.ts",
     "sync:supabase": "node scripts/03-sync-to-supabase.ts",
     "research:cinemas": "node scripts/cinema-research/cli.ts",
+    "images:commons": "node --env-file=.env scripts/commons-images/cli.ts",
+    "test:images": "node --test scripts/commons-images/__tests__/*.test.ts src/lib/__tests__/*.test.ts",
+    "verify:deploy": "node scripts/verify-deploy-lockdown.mjs",
+    "test:admin": "node --test src/lib/admin/__tests__/*.test.ts",
     "test:research": "node --test scripts/cinema-research/__tests__/*.test.ts scripts/cinema-research/__tests__/extraction/*.test.ts"
   },
   "dependencies": {
@@ -50,6 +54,7 @@
     "eslint-config-next": "16.3.0",
     "opening_hours": "^3.14.0",
     "playwright": "^1.63.0",
+    "sharp": "^0.35.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
     "typescript": "^5"

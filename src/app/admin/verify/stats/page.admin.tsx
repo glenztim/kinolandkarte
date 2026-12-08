@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { assertAdminEnabled } from "@/lib/admin/guard";
 import { MigrationMissingError } from "@/lib/admin/queue";
 import { countVerified, formatLogged, loadLog, loadRecentlyReviewed, summarizeByField } from "@/lib/admin/stats";
 import { verifyUrl } from "@/lib/admin/urls";
 import { fieldLabel } from "@/lib/admin/verifyFields";
 
+// Decided per request from the environment, never baked in at build time.
+export const dynamic = "force-dynamic";
+
 /** "How much did the scraping get wrong?" - read-only summary of the change log. */
 export default async function StatsPage() {
+  assertAdminEnabled();
   let log;
   let verified;
   let recent;

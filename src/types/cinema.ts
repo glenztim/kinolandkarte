@@ -158,12 +158,32 @@ export interface Auditorium {
   tags?: string[] | null;
 }
 
+/**
+ * One approved cinema photo, as the API returns it (built by `toDisplayImages`
+ * from a `cinema_images` row; the DB row has more columns, e.g. status).
+ * The image files live in the R2 bucket: URL = base + `storage_key` + ".800.webp"
+ * or ".1600.webp" (see `getImageUrl`).
+ */
 export interface CinemaImage {
   id: string;
   cinema_id: string | null;
-  url: string;
-  caption: string | null;
-  source: string | null;
+  /** Key in the image store, without variant suffix and without base URL. */
+  storage_key: string;
+  /** Size of the 1600 px variant (already auto-oriented). Used for the aspect ratio. */
+  width: number;
+  height: number;
+  /** ~16 px WebP data URL for the blur-up placeholder; null if missing. */
+  blur_data_url: string | null;
+  /** Shown author: author_override if set, else the Commons author. Always present. */
+  author: string;
+  /** Short license name, e.g. "CC BY-SA 4.0". Always present. */
+  license: string;
+  /** Link to the license text; null for licenses without one (e.g. public domain). */
+  license_url: string | null;
+  /** Commons file page. Always present. */
+  source_url: string;
+  /** Original is under 1000 px on the long side: never stretch it. */
+  low_res: boolean;
   /** Has a default in the DB but is nullable. */
   is_primary: boolean | null;
 }

@@ -21,9 +21,9 @@ export async function fetchMapCinemas(): Promise<CinemaMapPin[]> {
 
 /**
  * Full record for a single cinema, including auditoriums, images and opening
- * hours. Fetched through the `/api/cinemas/[id]` route handler rather than the
- * anon Supabase client: `cinema_opening_hours` is not exposed to the anon role,
- * so the browser can only read it via the server-side service-role client.
+ * hours. Fetched through the `/api/cinemas/[id]` route handler (server-side, anon
+ * key) rather than the browser's Supabase client, so the embedded joins and the
+ * photo filtering live in one place.
  */
 export async function fetchCinemaDetails(
   cinemaId: string,
@@ -48,8 +48,8 @@ export async function fetchCinemaDetails(
 
 /**
  * Batch image lookup for the curated carousel's candidate cinemas, keyed by
- * cinema id. Goes through `/api/cinemas/images` (service-role client) rather
- * than the anon client, mirroring `fetchCinemaDetails`.
+ * cinema id. Goes through `/api/cinemas/images` rather than the browser's
+ * Supabase client, mirroring `fetchCinemaDetails`.
  */
 export async function fetchCinemaImages(
   cinemaIds: string[],

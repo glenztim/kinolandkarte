@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { assertAdminEnabled } from "@/lib/admin/guard";
 import {
   MigrationMissingError,
   buildQueue,
@@ -20,6 +21,9 @@ import { FilterBar } from "./FilterBar";
 import type { ResearchRow } from "./ResearchPanel";
 import { VerifyForm } from "./VerifyForm";
 
+// Decided per request from the environment, never baked in at build time.
+export const dynamic = "force-dynamic";
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /** Query params can be string | string[] | undefined; we want a plain string. */
@@ -33,6 +37,7 @@ function firstValue(v: string | string[] | undefined): string | undefined {
  * interactive <VerifyForm> (a Client Component).
  */
 export default async function VerifyPage({ searchParams }: { searchParams: SearchParams }) {
+  assertAdminEnabled();
   const params = await searchParams;
   const filters = parseFilters(params); // city, order, "has" chips, tags, status: all from the URL
   const after = firstValue(params.after);
