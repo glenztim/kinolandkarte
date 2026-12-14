@@ -1,11 +1,12 @@
 import { cn } from "@/lib/utils";
 import type { CinemaImage } from "@/types/cinema";
+import type { ImageCreditEntry } from "@/lib/imageCredits";
 
 const LINK_CLASS =
   "underline decoration-white/40 underline-offset-2 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm";
 
 /** External link that opens in a new tab (and can't reach back via `window.opener`). */
-function ExternalLink({
+export function ExternalLink({
   href,
   className,
   children,
@@ -83,6 +84,86 @@ export function CinemaImageCredit({
     <p className={cn("leading-relaxed", className)}>
       Foto: {author} · {licenseNode} · Quelle:{" "}
       <ExternalLink href={sourceUrl}>Wikimedia Commons ↗</ExternalLink>
+    </p>
+  );
+}
+
+/**
+ * The credit as one line of text, for the credits dialog and the detail view's
+ * badge. Reads the shared `ImageCreditEntry`, so both always say the same.
+ *
+ * - Photo:       "Foto: <Autor ↗> · <Lizenz>"
+ * - Placeholder: "Symbolbild · Foto: <Autor> auf Pexels ↗"
+ *   (without a known photographer: "Symbolbild · Foto auf Pexels ↗")
+ *
+ * With `compact` only the author truncates (one-line badge on the hero image).
+ */
+export function ImageCreditLine({
+  entry,
+  compact = false,
+  className,
+}: {
+  entry: ImageCreditEntry;
+  compact?: boolean;
+  className?: string;
+}) {
+  const { author, license, licenseUrl, sourceUrl, isPlaceholder } = entry;
+  const arrow = sourceUrl ? (
+    <ExternalLink
+      href={sourceUrl}
+      className="shrink-0 px-0.5"
+      aria-label={`Bildquelle${isPlaceholder ? " auf Pexels" : ""} (öffnet in neuem Tab)`}
+    >
+      ↗
+    </ExternalLink>
+  ) : null;
+
+  if (isPlaceholder) {
+    return (
+      <p className={cn(compact ? "flex items-center gap-1" : "leading-relaxed", className)}>
+        <span className="shrink-0">Symbolbild</span>
+        <span aria-hidden> · </span>
+        <span className={compact ? "truncate" : undefined}>
+          {author ? `Foto: ${author} auf Pexels` : "Foto auf Pexels"}
+        </span>
+        {arrow}
+      </p>
+    );
+  }
+
+  const authorNode = sourceUrl ? (
+    <ExternalLink href={sourceUrl} className={compact ? "truncate" : undefined}>
+      {author}
+    </ExternalLink>
+  ) : (
+    <span className={compact ? "truncate" : undefined}>{author}</span>
+  );
+  const licenseNode = license ? (
+    licenseUrl ? (
+      <ExternalLink
+        href={licenseUrl}
+        className={compact ? "shrink-0" : undefined}
+        aria-label={`Lizenz ${license} (öffnet in neuem Tab)`}
+      >
+        {license}
+      </ExternalLink>
+    ) : (
+      <span className={compact ? "shrink-0" : undefined}>{license}</span>
+    )
+  ) : null;
+
+  return (
+    <p className={cn(compact ? "flex items-center gap-1" : "leading-relaxed", className)}>
+      <span className={compact ? "flex min-w-0 gap-1" : undefined}>
+        <span className="shrink-0">Foto:</span> {authorNode}
+      </span>
+      {licenseNode && (
+        <>
+          <span aria-hidden> · </span>
+          {licenseNode}
+        </>
+      )}
+      {arrow}
     </p>
   );
 }

@@ -50,6 +50,32 @@ const clean = (value: string | null): string | null => {
   return v ? v : null;
 };
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+};
+
+/**
+ * Plain text of a Commons "Artist" value. extmetadata delivers HTML there
+ * (`<a href=...>Name</a>`); tags are dropped, the common entities decoded,
+ * whitespace collapsed. The result is only ever rendered as a React text node,
+ * never as HTML. Returns null when nothing is left.
+ */
+export function plainText(value: string | null): string | null {
+  if (!value) return null;
+  const text = value
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity: string) => {
+      if (entity[0] === "#") {
+        const code = entity[1].toLowerCase() === "x" ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      return NAMED_ENTITIES[entity.toLowerCase()] ?? match;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+  return text || null;
+}
+
 /**
  * The displayable photos of ONE cinema, primary first, then oldest first.
  *
@@ -69,7 +95,7 @@ export function toDisplayImages(rows: readonly CinemaImageRow[]): CinemaImage[] 
   for (const row of rows) {
     if (row.status !== "approved") continue;
     const storageKey = clean(row.storage_key);
-    const author = clean(row.author_override) ?? clean(row.author);
+    const author = plainText(row.author_override) ?? plainText(row.author);
     const license = clean(row.license);
     const sourceUrl = safeHttpUrl(row.source_url);
     if (!storageKey || !author || !license || !sourceUrl) continue;

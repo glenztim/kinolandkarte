@@ -66,3 +66,12 @@ test("buildImageUrl: base + key + variant, trailing slashes tolerated, nothing w
   assert.equal(buildImageUrl("", "commons/a", 800), null);
   assert.equal(buildImageUrl("https://cdn.example.de", " ", 800), null);
 });
+
+test("author HTML from Commons extmetadata is reduced to plain text", () => {
+  const [a] = toDisplayImages([row({ author: '<a href="//commons.wikimedia.org/wiki/User:Wiki05" title="User:Wiki05">Wiki05</a>' })]);
+  assert.equal(a.author, "Wiki05");
+  const [b] = toDisplayImages([row({ author: "Jos&#233; M&uuml;ller &amp; Co &lt;3&nbsp;<b>x</b>" })]);
+  assert.equal(b.author, "José M&uuml;ller & Co <3 x"); // unknown entities stay as they are
+  // only markup, nothing left: not shown
+  assert.equal(toDisplayImages([row({ author: "<br/> " })]).length, 0);
+});

@@ -8,7 +8,7 @@ export async function fetchMapCinemas(): Promise<CinemaMapPin[]> {
     .select(
       `id, name, city, latitude, longitude, is_arthouse, tags,
        has_imax, has_70mm, has_35mm, has_dolby_atmos,
-       google_rating, google_user_ratings_total, amenities, accessibility`,
+       kino_score, amenities, accessibility`,
     )
     .order("name");
 

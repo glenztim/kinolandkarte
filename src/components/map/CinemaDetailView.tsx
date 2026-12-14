@@ -12,7 +12,6 @@ import {
   Navigation,
   Phone,
   Share2,
-  Star,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,8 +26,11 @@ import {
 } from "@/lib/featureDescriptions";
 import { CinemaFeatureSections } from "@/components/map/CinemaFeatures";
 import { CinemaOpeningHours } from "@/components/map/CinemaOpeningHours";
-import { CinemaImageCredit } from "@/components/map/CinemaImageCredit";
+import { CinemaImageCredit, ExternalLink, ImageCreditLine } from "@/components/map/CinemaImageCredit";
+import { creditForPlaceholder } from "@/lib/imageCredits";
+import { wikipediaHistoryUrl } from "@/lib/wikipediaCredit";
 import { ImageLightbox } from "@/components/map/ImageLightbox";
+import { ScoreBadge } from "@/components/map/ScoreBadge";
 import type { CinemaDetails } from "@/types/cinema";
 import { ScrollArea } from "../ui/scroll-area";
 
@@ -296,6 +298,9 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
   // Only ~7% of rows have a backfilled description, so null is the normal
   // case and the section is hidden entirely rather than showing an empty one.
   const wikipediaDescription = cinema.wikipedia_description?.trim();
+  const wikipediaHistory = cinema.wikipedia_entry
+    ? wikipediaHistoryUrl(cinema.wikipedia_entry)
+    : null;
 
   // The panel shows the 800 px file from the bucket. If the cinema has no
   // approved photo, or the file failed to load, the category picture is used
@@ -384,21 +389,14 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
       </div>
 
       <div>
-        {/* Featured pills: rating, primary format, heritage status — moved
+        {/* Featured pills: score grade, primary format, heritage status — moved
             above the image so they read as headline facts, not a caption. */}
-        {(cinema.google_rating !== null || primaryFormat || heritageLabel) && (
+        {(cinema.kino_score !== null || primaryFormat || heritageLabel) && (
           <div className="flex flex-wrap items-center gap-3 p-4 pb-0 text-sm">
-            {cinema.google_rating !== null && (
-              <div className="flex items-center gap-1">
-                <Star className="size-4 fill-primary text-primary" />
-                <span className="font-medium text-foreground">
-                  {cinema.google_rating.toFixed(1)}
-                </span>
-                {cinema.google_user_ratings_total !== null && (
-                  <span className="text-muted-foreground">
-                    ({cinema.google_user_ratings_total.toLocaleString("de-DE")})
-                  </span>
-                )}
+            {cinema.kino_score !== null && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">Kinokarte-Score</span>
+                <ScoreBadge score={cinema.kino_score} />
               </div>
             )}
             {primaryFormat && <Badge variant="default" shape="square">{primaryFormat}</Badge>}
@@ -413,6 +411,12 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
               </Badge>
             )}
           </div>
+        )}
+        {cinema.kino_score !== null && (
+          <p className="px-4 pt-1.5 text-xs text-muted-foreground">
+            Der Kinokarte-Score zeigt, wie besonders ein Kino ist, anhand von Formaten,
+            Technik, Geschichte, Ausstattung und Beliebtheit.
+          </p>
         )}
 
         {/* 2. Inset Wrapper (Paddings match the rest of the card content) */}
@@ -461,6 +465,17 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
                 <CinemaImageCredit image={primaryImage} compact />
               </div>
             )}
+
+            {/* Category picture: marked as such, with the stock photo's credit
+                in the same place as the photo credit above. */}
+            {!hasPhoto && (
+              <div className="absolute right-2 bottom-2 z-10 max-w-[85%] rounded bg-black/60 px-2 py-0.5 text-[10px] text-white/80 backdrop-blur-md transition-colors hover:bg-black/80 hover:text-white">
+                <ImageCreditLine
+                  entry={creditForPlaceholder(cinema.id, cinema.name, heroImageSrc)}
+                  compact
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -495,7 +510,28 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
               {wikipediaDescription}
             </p>
             <p className="text-[10px] text-muted-foreground/70">
-              Quelle: Wikipedia
+              Text (Auszug):{" "}
+              {cinema.wikipedia_entry ? (
+                <ExternalLink href={cinema.wikipedia_entry}>Wikipedia</ExternalLink>
+              ) : (
+                "Wikipedia"
+              )}
+              ,{" "}
+              <ExternalLink href="https://creativecommons.org/licenses/by-sa/4.0/deed.de">
+                CC BY-SA 4.0
+              </ExternalLink>
+              {wikipediaHistory && (
+                <>
+                  {" "}
+                  ·{" "}
+                  <ExternalLink
+                    href={wikipediaHistory}
+                    aria-label="Autoren des Wikipedia-Artikels (Versionsverlauf, öffnet in neuem Tab)"
+                  >
+                    Autoren ↗
+                  </ExternalLink>
+                </>
+              )}
             </p>
           </section>
         )}

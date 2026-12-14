@@ -4,8 +4,10 @@ import { CinemaSearchField } from "@/components/map/CinemaSearchField";
 import { FilterPillsRow } from "@/components/map/FilterPillsRow";
 import { CuratedCarousel } from "@/components/map/CuratedCarousel";
 import { CinemaList } from "@/components/map/CinemaList";
+import { ListSortSelect } from "@/components/map/ListSortSelect";
 import { useElementHeight } from "@/hooks/useElementHeight";
 import type { SheetSnap } from "@/components/map/MobileSheet";
+import type { ListSortMode } from "@/lib/listSort";
 import type { PopularCity } from "@/lib/popularCities";
 import type { CinemaImage, CinemaMapPin } from "@/types/cinema";
 
@@ -34,6 +36,8 @@ interface MobileListPanelProps {
   carouselCinemas: CinemaMapPin[];
   carouselImages: Record<string, CinemaImage[]>;
   listHeading: string;
+  sortMode: ListSortMode;
+  onSortModeChange: (mode: ListSortMode) => void;
   selectedCinemaId: string | null;
   onSelectCinema: (id: string) => void;
   /** Search focus lifts the sheet off "peek". */
@@ -70,6 +74,8 @@ export function MobileListPanel({
   carouselCinemas,
   carouselImages,
   listHeading,
+  sortMode,
+  onSortModeChange,
   selectedCinemaId,
   onSelectCinema,
   onSearchFocus,
@@ -120,9 +126,12 @@ export function MobileListPanel({
           )}
 
           <div className="flex flex-col gap-2 px-3">
-            <h2 className="px-0.5 text-sm font-semibold text-foreground">
-              {listHeading}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <h2 className="px-0.5 text-sm font-semibold text-foreground">
+                {listHeading}
+              </h2>
+              <ListSortSelect value={sortMode} onChange={onSortModeChange} />
+            </div>
             {isLoading ? (
               <p className="px-2 py-6 text-center text-sm text-muted-foreground">
                 Kinos werden geladen…

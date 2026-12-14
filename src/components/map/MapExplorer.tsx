@@ -12,6 +12,7 @@ import {
   fetchPreciseLocation,
   PRECISE_LOCATION_ERRORS,
 } from "@/lib/preciseLocation";
+import { DEFAULT_LIST_SORT, applyListSort, type ListSortMode } from "@/lib/listSort";
 import { computeNotabilityScores, selectCuratedCarouselCinemas } from "@/lib/notability";
 import { GERMANY_CENTER } from "@/lib/germanyBounds";
 import { useReferencePoint } from "@/hooks/useReferencePoint";
@@ -72,6 +73,8 @@ export function MapExplorer() {
   const [isQueryResolved, setIsQueryResolved] = useState(false);
   const [activeSignatureTags, setActiveSignatureTags] = useState<string[]>([]);
   const [activePracticalKeys, setActivePracticalKeys] = useState<string[]>([]);
+  /** "Sortieren nach": distance by default (A–Z while there is no reference point). */
+  const [sortMode, setSortMode] = useState<ListSortMode>(DEFAULT_LIST_SORT);
 
   const [isGeocoding, setIsGeocoding] = useState(false);
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
@@ -196,19 +199,20 @@ export function MapExplorer() {
       ? filterByBounds(filteredCinemas, areaFilter, getCoords)
       : filteredCinemas;
 
-    if (!currentScope) {
-      return scoped.map((cinema) => ({ cinema, distanceKm: null as number | null }));
-    }
-    return sortByDistance(scoped, currentScope, getCoords).map(
-      ({ item, distanceKm }) => ({ cinema: item, distanceKm }),
-    );
-  }, [filteredCinemas, areaFilter, currentScope]);
+    const ordered = currentScope
+      ? sortByDistance(scoped, currentScope, getCoords).map(
+          ({ item, distanceKm }) => ({ cinema: item, distanceKm }),
+        )
+      : scoped.map((cinema) => ({ cinema, distanceKm: null as number | null }));
 
-  const listHeading = areaFilter
-    ? "Kinos in diesem Bereich"
-    : referencePoint
-      ? "In deiner Nähe · sortiert nach Entfernung"
-      : "Alle Kinos (A–Z)";
+    // The order above (distance, else A–Z) is the "distance" mode; the other
+    // modes re-order it (see applyListSort).
+    return applyListSort(ordered, sortMode);
+  }, [filteredCinemas, areaFilter, currentScope, sortMode]);
+
+  // The active sort is shown by the "Sortieren nach" dropdown, so the heading
+  // only says what the list contains.
+  const listHeading = areaFilter ? "Kinos in diesem Bereich" : "Alle Kinos";
 
   // Notability depends only on the full corpus, not on the reference point —
   // computed once per dataset load.
@@ -575,6 +579,8 @@ export function MapExplorer() {
               carouselCinemas={carouselCinemas}
               carouselImages={carouselImages}
               listHeading={listHeading}
+              sortMode={sortMode}
+              onSortModeChange={setSortMode}
               selectedCinemaId={selectedCinemaId}
               onSelectCinema={handleSelectCinema}
               onSearchFocus={() => setSheetSnap((s) => (s === "peek" ? "half" : s))}
@@ -619,6 +625,8 @@ export function MapExplorer() {
             carouselCinemas={carouselCinemas}
             carouselImages={carouselImages}
             listHeading={listHeading}
+            sortMode={sortMode}
+            onSortModeChange={setSortMode}
             selectedCinemaId={selectedCinemaId}
             onSelectCinema={handleSelectCinema}
           />

@@ -7,6 +7,8 @@ import { CinemaSearchField } from "@/components/map/CinemaSearchField";
 import { FilterPillsRow } from "@/components/map/FilterPillsRow";
 import { CuratedCarousel } from "@/components/map/CuratedCarousel";
 import { CinemaList } from "@/components/map/CinemaList";
+import { ListSortSelect } from "@/components/map/ListSortSelect";
+import type { ListSortMode } from "@/lib/listSort";
 import type { PopularCity } from "@/lib/popularCities";
 import type { CinemaImage, CinemaMapPin } from "@/types/cinema";
 
@@ -42,6 +44,8 @@ interface CinemaListCardProps {
   carouselImages: Record<string, CinemaImage[]>;
 
   listHeading: string;
+  sortMode: ListSortMode;
+  onSortModeChange: (mode: ListSortMode) => void;
   selectedCinemaId: string | null;
   onSelectCinema: (id: string) => void;
 }
@@ -72,6 +76,8 @@ export function CinemaListCard({
   carouselCinemas,
   carouselImages,
   listHeading,
+  sortMode,
+  onSortModeChange,
   selectedCinemaId,
   onSelectCinema,
 }: CinemaListCardProps) {
@@ -152,9 +158,12 @@ export function CinemaListCard({
             it manages its own scrolling instead of living inside the shared
             ScrollArea the carousel used to share it with. */}
         <div className="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3">
-          <h2 className="shrink-0 px-0.5 text-sm font-semibold text-foreground">
-            {listHeading}
-          </h2>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <h2 className="px-0.5 text-sm font-semibold text-foreground">
+              {listHeading}
+            </h2>
+            <ListSortSelect value={sortMode} onChange={onSortModeChange} />
+          </div>
 
           {isLoading ? (
             <p className="px-2 py-6 text-center text-sm text-muted-foreground">

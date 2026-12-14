@@ -25,7 +25,7 @@ const CINEMA_COLUMNS = `
   inception, heritage_status, total_capacity, screen_count,
   has_70mm, has_35mm, has_imax, has_imax3d, has_dolby_atmos, has_dolby_cinema,
   has_4dx, has_dbox, has_screenx, has_laser_projection,
-  google_rating, google_user_ratings_total, wikipedia_description,
+  kino_score, wikipedia_description, wikipedia_entry,
   amenities, accessibility, opening_hours,
   auditoriums (id, cinema_id, name, seats, projection_types, sound_system),
   cinema_images (${IMAGE_COLUMNS}),
@@ -67,6 +67,17 @@ function parseOpeningHoursMeta(value: unknown): CinemaOpeningHoursMeta | null {
     note: str(obj.note),
     structured_days: num(obj.structured_days),
   };
+}
+
+/** Only https links to a Wikipedia article are passed on, so a bad DB value can never become a `javascript:` URL. */
+function wikipediaArticleUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const { protocol, hostname } = new URL(value.trim());
+    return protocol === "https:" && /(^|\.)wikipedia\.org$/.test(hostname) ? value.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Drops the import-only `_provenance` blob; keeps scalar feature values. */
@@ -113,6 +124,7 @@ export async function GET(
   const {
     cinema_opening_hours: rawOpeningHoursRows,
     opening_hours: rawOpeningHours,
+    wikipedia_entry: rawWikipediaEntry,
     amenities: rawAmenities,
     accessibility: rawAccessibility,
     cinema_images: rawImages,
@@ -132,10 +144,12 @@ export async function GET(
       | "opening_hours_rows"
       | "reviews"
       | "cinema_images"
+      | "wikipedia_entry"
     >),
     // Only approved photos with complete attribution reach the client; see
     // toDisplayImages. A cinema without any gets an empty array.
     cinema_images: toDisplayImages((rawImages as CinemaImageRow[]) ?? []),
+    wikipedia_entry: wikipediaArticleUrl(rawWikipediaEntry),
     amenities: cleanFeatureMap(rawAmenities),
     accessibility: cleanFeatureMap(rawAccessibility),
     opening_hours: parseOpeningHoursMeta(rawOpeningHours),

@@ -81,7 +81,7 @@ export const isKnownLanguage = (value: string) => KNOWN_LANGUAGES.includes(value
  * however rarely they are used; write them exactly as they are spelled in the database.
  */
 export const QUICK_TAG_COUNT = 12;
-export const PINNED_QUICK_TAGS: string[] = [];
+export const PINNED_QUICK_TAGS: string[] = ["Highlight", "Einzigartig", "Besonderes Ambiente"];
 
 export const SCREEN_COUNT_HOTKEY = "c";
 export const MAX_SCREEN_COUNT = 50;

@@ -1,7 +1,7 @@
 "use client";
 
-import { Star } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ScoreBadge } from "@/components/map/ScoreBadge";
 import { SignatureFeatureTags } from "@/components/map/SignatureFeatureTags";
 import type { CinemaMapPin } from "@/types/cinema";
 
@@ -34,24 +34,22 @@ export function CinemaListItem({
           <div className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
             {cinema.name}
           </div>
-          {cinema.google_rating !== null && (
-            <span className="mt-0.5 flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground">
-              <Star className="size-3 fill-primary text-primary" />
-              {cinema.google_rating.toFixed(1)}
-            </span>
-          )}
+          <ScoreBadge score={cinema.kino_score} className="mt-0.5" />
         </div>
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="truncate">{cinema.city ?? "—"}</span>
-          {distanceKm !== null && (
-            <span className="shrink-0">{distanceKm.toFixed(1)} km</span>
-          )}
+        <div className="truncate text-xs text-muted-foreground">
+          {cinema.city ?? "—"}
         </div>
         {/* Fixed-height slot regardless of whether there are tags to show —
             keeps every row the same height, which the virtualized list
-            above relies on for its fixed row-size math. */}
-        <div className="mt-1.5 min-h-[22px]">
-          <SignatureFeatureTags cinema={cinema} />
+            above relies on for its fixed row-size math. The distance sits at
+            the right end of this bottom row. */}
+        <div className="mt-1.5 flex min-h-[22px] items-center justify-between gap-2">
+          <SignatureFeatureTags cinema={cinema} className="min-w-0" />
+          {distanceKm !== null && (
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+              {distanceKm.toFixed(1)} km
+            </span>
+          )}
         </div>
       </button>
     </div>

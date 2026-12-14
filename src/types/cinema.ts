@@ -139,8 +139,8 @@ export interface CinemaMapPin {
   has_70mm: boolean;
   has_35mm: boolean;
   has_dolby_atmos: boolean;
-  google_rating: number | null;
-  google_user_ratings_total: number | null;
+  /** How special the cinema is (see lib/cinemaScore.ts); null = not scored yet. */
+  kino_score: number | null;
   amenities: CinemaFeatureMap | null;
   accessibility: CinemaFeatureMap | null;
 }
@@ -249,6 +249,12 @@ export interface CinemaRow {
 
   google_rating: number | null;
   google_user_ratings_total: number | null;
+  /**
+   * How special the cinema is, one decimal; null = not scored yet. Added by
+   * supabase/migrations/20261215000000_add_kino_score.sql. Shown to users only
+   * as a grade, see `getTier` in lib/cinemaScore.ts.
+   */
+  kino_score: number | null;
 
   // Format flags
   has_imax: boolean;
@@ -333,14 +339,19 @@ export interface CinemaDetails {
   has_dbox: boolean;
   has_screenx: boolean;
   has_laser_projection: boolean;
-  google_rating: number | null;
-  google_user_ratings_total: number | null;
+  /** How special the cinema is (see lib/cinemaScore.ts); null = not scored yet. */
+  kino_score: number | null;
   /**
    * Short Wikipedia blurb, backfilled offline by
    * scripts/fetch-wikipedia-descriptions.ts. Only ~7% of rows have one, so
    * every consumer must treat null as the normal case and hide the section.
    */
   wikipedia_description: string | null;
+  /**
+   * Link to the Wikipedia article `wikipedia_description` comes from. The API
+   * only passes on https://*.wikipedia.org URLs; null otherwise.
+   */
+  wikipedia_entry: string | null;
   amenities: CinemaFeatureMap | null;
   accessibility: CinemaFeatureMap | null;
   /** Parsed `cinemas.opening_hours` note; null when the column is empty. */
