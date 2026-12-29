@@ -5,30 +5,34 @@ import dynamic from "next/dynamic";
 import { fetchCinemaDetails, fetchCinemaImages, fetchMapCinemas } from "@/lib/api/cinemas";
 import { geocodeCity } from "@/lib/api/geocode";
 import { filterCinemas } from "@/lib/filterCinemas";
+import { getExtraFilterOptions } from "@/lib/filterOptions";
 import { findMatchingCityInData, suggestCityNames } from "@/lib/cityMatch";
-import { sortByDistance, type Coordinates } from "@/lib/distance";
-import { boundsCenter, filterByBounds, type MapBounds } from "@/lib/mapBounds";
+import type { Coordinates } from "@/lib/distance";
+import { buildCinemaList, LIST_FOLLOWS_MAP_DEFAULT } from "@/lib/listScope";
 import {
   fetchPreciseLocation,
   PRECISE_LOCATION_ERRORS,
 } from "@/lib/preciseLocation";
-import { DEFAULT_LIST_SORT, applyListSort, type ListSortMode } from "@/lib/listSort";
+import { DEFAULT_LIST_SORT, type ListSortMode } from "@/lib/listSort";
 import { computeNotabilityScores, selectCuratedCarouselCinemas } from "@/lib/notability";
 import { GERMANY_CENTER } from "@/lib/germanyBounds";
 import { useReferencePoint } from "@/hooks/useReferencePoint";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { MOBILE_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useElementHeight } from "@/hooks/useElementHeight";
+import { useElementRightEdge } from "@/hooks/useElementRightEdge";
+import { useMapTheme } from "@/hooks/useMapTheme";
 import type { PopularCity } from "@/lib/popularCities";
 import { CinemaListCard } from "@/components/map/CinemaListCard";
 import { CinemaDetailView } from "@/components/map/CinemaDetailView";
 import { MobileSheet, getSnapHeights, type SheetSnap } from "@/components/map/MobileSheet";
 import { MobileListPanel } from "@/components/map/MobileListPanel";
 import { MobileDetailPanel } from "@/components/map/MobileDetailPanel";
+import { MapThemeToggle } from "@/components/map/MapThemeToggle";
 import type {
   CinemaDetails,
   CinemaImage,
   CinemaMapPin,
-  ReferencePoint,
+  MapPlace,
 } from "@/types/cinema";
 
 const MapView = dynamic(() => import("./MapView"), { ssr: false });
@@ -41,16 +45,25 @@ const GERMANY_CENTER_COORDS = {
 /** Client-side guard against accidental bursts of Nominatim requests. */
 const GEOCODE_COOLDOWN_MS = 1000;
 
-/** Below Tailwind's `md`: the side panel becomes a bottom sheet. */
-const MOBILE_QUERY = "(max-width: 767px)";
-
 export function MapExplorer() {
   // null until the media query is known (server + hydration): render no panel
   // for that frame rather than flashing the wrong layout.
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const [rootRef, availableHeight] = useElementHeight();
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("peek");
-  const sheetHeight = isMobile ? getSnapHeights(availableHeight)[sheetSnap] : undefined;
+  const [mapTheme, setMapTheme] = useMapTheme();
+  const snapHeights = getSnapHeights(availableHeight);
+  const sheetHeight = isMobile ? snapHeights[sheetSnap] : undefined;
+  const [panelRef, panelRightEdge] = useElementRightEdge();
+  // What the panel or sheet hides of the map. At "full" only a sliver of map is
+  // left, so the visible area stays the one of "half": opening the list all the
+  // way must not shrink it to the cinemas in that sliver.
+  const insetLeft = isMobile === false ? panelRightEdge : 0;
+  const insetBottom = sheetHeight === undefined ? 0 : Math.min(sheetHeight, snapHeights.half);
+  const mapInsets = useMemo(
+    () => ({ left: insetLeft, bottom: insetBottom }),
+    [insetLeft, insetBottom],
+  );
 
   const [cinemas, setCinemas] = useState<CinemaMapPin[]>([]);
   const [isLoadingCinemas, setIsLoadingCinemas] = useState(true);
@@ -83,36 +96,36 @@ export function MapExplorer() {
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
 
-  /** Bounding box from "Diesen Bereich durchsuchen"; null = normal view. */
-  const [areaFilter, setAreaFilter] = useState<MapBounds | null>(null);
+  /** Whether the list only shows what is in the visible map area. */
+  const [listFollowsMap, setListFollowsMap] = useState(LIST_FOLLOWS_MAP_DEFAULT);
+  /**
+   * The carousel stays put while the map is panned. It is centred on the last
+   * place the map was sent to, or on the view in which the user switched the
+   * area restriction on (this field).
+   */
+  const [carouselPin, setCarouselPin] = useState<Coordinates | null>(null);
 
   const {
     referencePoint,
-    setReferencePointOverride,
-    clearReferencePointOverride,
+    viewport,
+    reportViewport,
+    mapTarget,
+    userLocation,
+    goTo,
+    clearDestination,
   } = useReferencePoint();
-  const activeCityName = referencePoint?.source === "override" ? referencePoint.label : null;
+  const activeCityName = mapTarget?.source === "override" ? mapTarget.label : null;
 
   /**
-   * Picking a new reference point (city pill, search, precise fix) supersedes
-   * any area filter: the map is about to fly elsewhere, so a box drawn around
-   * the previous viewport would leave the list scoped to an unrelated area.
-   *
-   * Exists so every "go somewhere" path does both writes together — calling
-   * `setReferencePointOverride` directly would forget the area reset.
-   *
-   * Edge cases:
-   * - Re-applying the point that is already active still clears the area
-   *   filter, and `MapView` re-flies to it (new object identity).
-   * - Does not touch the selection: an open detail view stays open, and the
-   *   reference fly-to in `MapView` is skipped while a cinema is selected.
+   * Sends the map somewhere (city pill, search, precise fix); the list and the
+   * distances follow the view. Re-applying the active place flies there again.
    */
-  const applyReferencePoint = useCallback(
-    (point: ReferencePoint) => {
-      setAreaFilter(null);
-      setReferencePointOverride(point);
+  const goToPlace = useCallback(
+    (place: MapPlace) => {
+      setCarouselPin(null);
+      goTo(place);
     },
-    [setReferencePointOverride],
+    [goTo],
   );
 
   const [carouselImages, setCarouselImages] = useState<Record<string, CinemaImage[]>>({});
@@ -154,6 +167,8 @@ export function MapExplorer() {
     };
   }, [selectedCinemaId]);
 
+  const extraFilterOptions = useMemo(() => getExtraFilterOptions(cinemas), [cinemas]);
+
   const filteredCinemas = useMemo(
     () =>
       filterCinemas(
@@ -165,54 +180,37 @@ export function MapExplorer() {
     [cinemas, searchQuery, isQueryResolved, activeSignatureTags, activePracticalKeys],
   );
 
-  /**
-   * The single "current scope" center that the map (area-drift anchor), the
-   * list sort, and the carousel query all read from — whichever of these set
-   * it most recently: the IP/city/precise reference point, or the centroid
-   * of an active "search this area" box. Keeping this as one derived value
-   * (instead of each consumer re-deriving its own notion of "where are we
-   * looking") is what keeps them from drifting out of sync with each other.
-   */
-  const currentScope = useMemo<Coordinates | null>(() => {
-    if (areaFilter) return boundsCenter(areaFilter);
-    if (referencePoint) {
-      return {
-        latitude: referencePoint.latitude,
-        longitude: referencePoint.longitude,
-      };
-    }
-    return null;
-  }, [areaFilter, referencePoint]);
+  const selectedPin = useMemo(
+    () => cinemas.find((cinema) => cinema.id === selectedCinemaId) ?? null,
+    [cinemas, selectedCinemaId],
+  );
 
+  const listBounds = listFollowsMap ? (viewport?.bounds ?? null) : null;
   // Distance is computed once here (by the sort) and reused for display in
   // the list — never recomputed per row.
-  const listCinemas = useMemo(() => {
-    const getCoords = (cinema: CinemaMapPin) => ({
-      latitude: cinema.latitude,
-      longitude: cinema.longitude,
-    });
-
-    // An area search additionally restricts the list to the cinemas inside
-    // the box — the scope center alone (shared with the carousel) only
-    // decides the sort order, not which cinemas qualify.
-    const scoped = areaFilter
-      ? filterByBounds(filteredCinemas, areaFilter, getCoords)
-      : filteredCinemas;
-
-    const ordered = currentScope
-      ? sortByDistance(scoped, currentScope, getCoords).map(
-          ({ item, distanceKm }) => ({ cinema: item, distanceKm }),
-        )
-      : scoped.map((cinema) => ({ cinema, distanceKm: null as number | null }));
-
-    // The order above (distance, else A–Z) is the "distance" mode; the other
-    // modes re-order it (see applyListSort).
-    return applyListSort(ordered, sortMode);
-  }, [filteredCinemas, areaFilter, currentScope, sortMode]);
+  const { rows: listCinemas, count: listCount } = useMemo(
+    () =>
+      buildCinemaList({
+        cinemas: filteredCinemas,
+        bounds: listBounds,
+        referencePoint,
+        sortMode,
+        selected: selectedPin,
+      }),
+    [filteredCinemas, listBounds, referencePoint, sortMode, selectedPin],
+  );
 
   // The active sort is shown by the "Sortieren nach" dropdown, so the heading
   // only says what the list contains.
-  const listHeading = areaFilter ? "Kinos in diesem Bereich" : "Alle Kinos";
+  const listTitle = listBounds ? "Kinos in diesem Bereich" : "Alle Kinos";
+  const listHeading =
+    isLoadingCinemas || loadError
+      ? listTitle
+      : `${listTitle} (${listCount.toLocaleString("de-DE")})`;
+  const isAreaEmpty = listBounds !== null && filteredCinemas.length > 0;
+  // Moving the map re-fills or re-orders the list, so it starts at the top
+  // again; a list of everything in another order is left where it is.
+  const scrollResetKey = listFollowsMap || sortMode === "distance" ? referencePoint : null;
 
   // Notability depends only on the full corpus, not on the reference point —
   // computed once per dataset load.
@@ -221,18 +219,17 @@ export function MapExplorer() {
     [cinemas],
   );
 
-  // Curated carousel: ranked against the same `currentScope` the list sort
-  // and the map's area-drift check use, so switching to "search this area"
-  // re-centers the carousel on the box instead of leaving it anchored to the
-  // reference point it was scoped to before.
+  // Curated carousel: deliberately not tied to the live map centre, see
+  // `carouselPin`.
+  const carouselCenter: Coordinates = carouselPin ?? mapTarget ?? GERMANY_CENTER_COORDS;
   const carouselCinemas = useMemo(
     () =>
       selectCuratedCarouselCinemas(
         cinemas,
-        currentScope ?? GERMANY_CENTER_COORDS,
+        carouselCenter,
         notabilityScores,
       ),
-    [cinemas, currentScope, notabilityScores],
+    [cinemas, carouselCenter, notabilityScores],
   );
 
   const carouselIdsKey = useMemo(
@@ -256,11 +253,6 @@ export function MapExplorer() {
       cancelled = true;
     };
   }, [carouselIdsKey]);
-
-  const selectedPin = useMemo(
-    () => cinemas.find((cinema) => cinema.id === selectedCinemaId) ?? null,
-    [cinemas, selectedCinemaId],
-  );
 
   const displayedCinemaDetails =
     detailsResult?.id === selectedCinemaId ? detailsResult.data : null;
@@ -315,7 +307,7 @@ export function MapExplorer() {
    * The single place a typed query is turned into a location: local city
    * match first, Nominatim (via `/api/geocode`) second, an inline error last.
    * On success the query is marked resolved so it stops acting as a text
-   * filter, and the result becomes the reference point.
+   * filter, and the map flies to the result.
    *
    * Takes an optional override so a clicked autocomplete suggestion can
    * submit immediately with its own value — `searchQuery` wouldn't be
@@ -339,7 +331,7 @@ export function MapExplorer() {
     if (localMatch) {
       setGeocodeError(null);
       setIsQueryResolved(true);
-      applyReferencePoint({
+      goToPlace({
         latitude: localMatch.latitude,
         longitude: localMatch.longitude,
         label: localMatch.name,
@@ -361,7 +353,7 @@ export function MapExplorer() {
     if (result) {
       setGeocodeError(null);
       setIsQueryResolved(true);
-      applyReferencePoint({
+      goToPlace({
         latitude: result.latitude,
         longitude: result.longitude,
         label: result.label,
@@ -372,7 +364,7 @@ export function MapExplorer() {
 
     // c) Neither resolved — say so, don't silently no-op.
     setGeocodeError("Ort nicht gefunden");
-  }, [searchQuery, isGeocoding, cinemas, applyReferencePoint]);
+  }, [searchQuery, isGeocoding, cinemas, goToPlace]);
 
   // Up to 5 city names for the live autocomplete dropdown, drawn from the
   // same local dataset `findMatchingCityInData` already uses — no extra
@@ -408,11 +400,10 @@ export function MapExplorer() {
    *   sees what's applied) but marks it resolved, so it doesn't also act as
    *   a "name contains Berlin" text filter; then applies the city's fixed
    *   coordinates — no geocoding needed.
-   * - Pill already active: reverts to the IP-resolved location by clearing
-   *   only the override, and drops the area filter and search text that
-   *   belonged to that city.
+   * - Pill already active: sends the map back to the IP-resolved location and
+   *   drops the search text that belonged to that city.
    *
-   * "Active" is derived from the override's label, so a typed search that
+   * "Active" is derived from the destination's label, so a typed search that
    * resolves to the same name (e.g. "Berlin") also lights up the pill and a
    * click on it toggles off. `isQueryResolved` is left `true` on toggle-off;
    * harmless, since the query is emptied at the same time.
@@ -420,10 +411,10 @@ export function MapExplorer() {
   const handleSelectCity = useCallback(
     (city: PopularCity) => {
       if (activeCityName === city.name) {
-        // Toggle off: clear only the override, reverting to the IP-resolved
-        // location — the rest of the app state (filters, search text) stays.
-        clearReferencePointOverride();
-        setAreaFilter(null);
+        // Toggle off: back to the IP-resolved location — the rest of the app
+        // state (filters) stays.
+        clearDestination();
+        setCarouselPin(null);
         setSearchQuery("");
         setGeocodeError(null);
         return;
@@ -432,19 +423,18 @@ export function MapExplorer() {
       setGeocodeError(null);
       setSearchQuery(city.name);
       setIsQueryResolved(true);
-      applyReferencePoint({
+      goToPlace({
         latitude: city.latitude,
         longitude: city.longitude,
         label: city.name,
         source: "override",
       });
     },
-    [activeCityName, clearReferencePointOverride, applyReferencePoint],
+    [activeCityName, clearDestination, goToPlace],
   );
 
   /**
-   * One-shot precise fix, written into the same shared reference point a city
-   * search sets — not a parallel "user location" concept.
+   * One-shot precise fix: marks the position and flies there.
    *
    * Edge cases:
    * - Re-entrant clicks while the browser prompt is open are ignored.
@@ -464,28 +454,20 @@ export function MapExplorer() {
 
     if (!result.ok) {
       // Denial/unavailability is surfaced inline and nothing else changes —
-      // the existing IP or searched reference point stays exactly as it was.
+      // the map and the IP marker stay exactly as they were.
       setLocationError(PRECISE_LOCATION_ERRORS[result.reason]);
       return;
     }
 
     setSearchQuery("");
     setGeocodeError(null);
-    applyReferencePoint({
+    goToPlace({
       latitude: result.location.latitude,
       longitude: result.location.longitude,
       label: "Dein Standort",
       source: "precise",
     });
-  }, [isLocating, applyReferencePoint]);
-
-  /**
-   * ✕ on the "Auf Kartenbereich eingegrenzt" chip. Scope falls back to the
-   * reference point (or none), so the list re-sorts around it; the map does
-   * not move, and the "search this area" button reappears if the viewport is
-   * still far from that anchor.
-   */
-  const clearAreaFilter = useCallback(() => setAreaFilter(null), []);
+  }, [isLocating, goToPlace]);
 
   /**
    * On mobile, opening a cinema (pin or list item) lifts the sheet to "full"
@@ -514,36 +496,52 @@ export function MapExplorer() {
     if (isMobile) setSheetSnap("half");
   }, [isMobile]);
 
-  /**
-   * "Search this area" is offered from the map regardless of whether the
-   * detail view is currently showing — clicking it while a cinema is open
-   * closes the detail view and returns to the (now area-filtered) list,
-   * rather than silently applying a filter behind a panel that can't show it.
-   *
-   * The reference point is kept: its dot stays on the map, and clearing the
-   * area filter falls back to it. The box centroid becomes
-   * the new `currentScope`, so the map's drift anchor moves with it and the
-   * button hides until the user pans away again.
-   */
-  const handleSearchThisArea = useCallback((bounds: MapBounds) => {
-    setAreaFilter(bounds);
-    setSelectedCinemaId(null);
+  /** The empty state's way out: list every cinema again. */
+  const showAllCinemas = useCallback(() => {
+    setListFollowsMap(false);
+    setCarouselPin(null);
   }, []);
+
+  /**
+   * The button on the map. Switching the restriction on also re-centres the
+   * carousel here and closes an open detail view, so the list it filters is
+   * actually on screen.
+   */
+  const toggleListFollowsMap = useCallback(() => {
+    if (listFollowsMap) {
+      showAllCinemas();
+      return;
+    }
+    setListFollowsMap(true);
+    setCarouselPin(referencePoint);
+    setSelectedCinemaId(null);
+  }, [listFollowsMap, referencePoint, showAllCinemas]);
 
   return (
     <div ref={rootRef} className="absolute inset-0">
       <MapView
+        mapTheme={mapTheme}
         cinemas={filteredCinemas}
         selectedCinema={selectedPin}
         onSelectCinema={handleSelectCinema}
-        referencePoint={referencePoint}
-        areaAnchor={currentScope}
-        onSearchThisArea={handleSearchThisArea}
+        mapTarget={mapTarget}
+        userLocation={userLocation}
+        insets={mapInsets}
+        onViewportChange={reportViewport}
+        listFollowsMap={listFollowsMap}
+        onToggleListFollowsMap={toggleListFollowsMap}
+        // Only meaningful while distances order the list, and it would sit on
+        // top of the selected cinema's pin.
+        showCenterDot={sortMode === "distance" && selectedCinemaId === null}
         sheetHeight={sheetHeight}
         // At "full" the map is just a context strip; a floating button
         // there would sit on top of the sheet's drag handle.
-        hideAreaButton={isMobile === true && sheetSnap === "full"}
+        isMapCovered={isMobile === true && sheetSnap === "full"}
       />
+
+      <div className="absolute top-4 right-4 z-20">
+        <MapThemeToggle value={mapTheme} onChange={setMapTheme} />
+      </div>
 
       {isMobile === true && (
         <MobileSheet
@@ -570,6 +568,7 @@ export function MapExplorer() {
               onSelectCitySuggestion={handleSelectCitySuggestion}
               isGeocoding={isGeocoding}
               geocodeError={geocodeError}
+              extraFilterOptions={extraFilterOptions}
               activeSignatureTags={activeSignatureTags}
               onToggleSignatureTag={toggleSignatureTag}
               activePracticalKeys={activePracticalKeys}
@@ -579,6 +578,9 @@ export function MapExplorer() {
               carouselCinemas={carouselCinemas}
               carouselImages={carouselImages}
               listHeading={listHeading}
+              isAreaEmpty={isAreaEmpty}
+              onShowAllCinemas={showAllCinemas}
+              scrollResetKey={scrollResetKey}
               sortMode={sortMode}
               onSortModeChange={setSortMode}
               selectedCinemaId={selectedCinemaId}
@@ -591,7 +593,7 @@ export function MapExplorer() {
       )}
 
       {isMobile === false && (
-        <div className="absolute top-4 bottom-4 left-4 z-20">
+        <div ref={panelRef} className="absolute top-4 bottom-4 left-4 z-20">
         {selectedCinemaId ? (
           <CinemaDetailView
             cinema={displayedCinemaDetails}
@@ -613,9 +615,11 @@ export function MapExplorer() {
             onUsePreciseLocation={handleUsePreciseLocation}
             isLocating={isLocating}
             locationError={locationError}
-            isPreciseLocationActive={referencePoint?.source === "precise"}
-            isAreaFilterActive={areaFilter !== null}
-            onClearAreaFilter={clearAreaFilter}
+            isPreciseLocationActive={mapTarget?.source === "precise"}
+            isAreaEmpty={isAreaEmpty}
+            onShowAllCinemas={showAllCinemas}
+            scrollResetKey={scrollResetKey}
+            extraFilterOptions={extraFilterOptions}
             activeSignatureTags={activeSignatureTags}
             onToggleSignatureTag={toggleSignatureTag}
             activePracticalKeys={activePracticalKeys}

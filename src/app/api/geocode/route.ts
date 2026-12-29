@@ -24,7 +24,33 @@ let lastRequestAt = 0;
 // Cache successful lookups by normalized query so a repeat search for the
 // same place never re-hits Nominatim. Best-effort (resets on cold start),
 // same tradeoff as the existing Wikimedia image cache in this codebase.
-const cache = new Map<string, GeocodeResult>();
+//
+// Privacy: the keys are user-typed search texts, so entries are deleted after
+// CACHE_TTL_MS (24 h) at the latest and the cache is capped. Nothing is
+// persisted (no DB/file) and no IP or timestamp of the request is stored.
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 500;
+
+interface CacheEntry {
+  result: GeocodeResult;
+  expiresAt: number;
+}
+
+const cache = new Map<string, CacheEntry>();
+
+/**
+ * Deletes every expired entry. Runs on each request (not only on a cache hit)
+ * so an expired search text is removed from memory even if nobody searches for
+ * it again. A Map iterates in insertion order and every entry has the same
+ * TTL, so the oldest (= first to expire) entries come first and the loop can
+ * stop at the first live one.
+ */
+function purgeExpired(now: number) {
+  for (const [key, entry] of cache) {
+    if (entry.expiresAt > now) break;
+    cache.delete(key);
+  }
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -35,9 +61,10 @@ export async function GET(request: Request) {
   }
 
   const normalized = query.toLowerCase();
+  purgeExpired(Date.now());
   const cached = cache.get(normalized);
   if (cached) {
-    return NextResponse.json(cached);
+    return NextResponse.json(cached.result);
   }
 
   const waitMs = Math.max(0, lastRequestAt + MIN_REQUEST_INTERVAL_MS - Date.now());
@@ -76,6 +103,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
-  cache.set(normalized, result);
+  // Insert after (re)deleting so the entry moves to the end of the Map and
+  // insertion order stays equal to expiry order (see purgeExpired).
+  const now = Date.now();
+  purgeExpired(now);
+  cache.delete(normalized);
+  while (cache.size >= CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+  cache.set(normalized, { result, expiresAt: now + CACHE_TTL_MS });
   return NextResponse.json(result);
 }

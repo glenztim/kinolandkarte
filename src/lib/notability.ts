@@ -46,8 +46,8 @@ export function computeNotabilityScores(
 /**
  * Ranked-and-scoped query for the curated carousel: the nearest cinemas to
  * `referencePoint`, re-ranked by notability score, top N. Reused verbatim
- * whether the reference point came from IP geolocation or a searched city —
- * there is no separate hardcoded "featured" list.
+ * whichever place the carousel is centred on (IP location, searched city, map
+ * view) — there is no separate hardcoded "featured" list.
  */
 export function selectCuratedCarouselCinemas(
   cinemas: CinemaMapPin[],

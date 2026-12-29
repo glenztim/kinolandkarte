@@ -6,28 +6,78 @@ import Map, {
   Layer,
   NavigationControl,
   MapRef,
-  type ViewStateChangeEvent,
 } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { setWorkerCount } from "maplibre-gl";
-import { Search } from "lucide-react";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   GERMANY_BOUNDS,
   GERMANY_CENTER,
   GERMANY_MAX_ZOOM,
   GERMANY_MIN_ZOOM,
 } from "@/lib/germanyBounds";
-import { hasDriftedFrom, type MapBounds } from "@/lib/mapBounds";
-import type { Coordinates } from "@/lib/distance";
-import type { CinemaMapPin, ReferencePoint } from "@/types/cinema";
+import {
+  getVisibleViewport,
+  type MapInsets,
+  type VisibleViewport,
+} from "@/lib/mapBounds";
+import { cn } from "@/lib/utils";
+import { useAppliedUiTheme } from "@/hooks/useMapTheme";
+import { MAP_THEMES, type MapTheme } from "@/lib/mapThemes";
+import type { CinemaMapPin, MapPlace } from "@/types/cinema";
 import type { FeatureCollection, Point } from "geojson";
-import type { ExpressionSpecification } from "maplibre-gl";
+import type {
+  ExpressionSpecification,
+  TransformStyleFunction,
+} from "maplibre-gl";
 
 // Set worker count once globally at the module level
 setWorkerCount(4);
 
-/** Regional/city-level zoom used when flying to a resolved reference point. */
-const REFERENCE_POINT_ZOOM = 11;
+/** Regional/city-level zoom used when flying to a place. */
+const PLACE_ZOOM = 11;
+
+/** Camera for a selected cinema in the flat styles. */
+const CINEMA_ZOOM = 13;
+/**
+ * The same in the 3D style: tilted, and close enough for its buildings to show
+ * (they start at zoom 14).
+ */
+const CINEMA_ZOOM_3D = 15;
+const CINEMA_PITCH_3D = 60;
+
+/** Sources declared below; their layers have to survive a style switch. */
+const APP_SOURCES = new Set([
+  "user-location-label-source",
+  "cinemas-source",
+  "cinema-hover-source",
+  "user-location-dot-source",
+]);
+
+/**
+ * `setStyle` replaces the whole style, including what we added on top of it.
+ * This copies our sources and layers into the incoming style, keeping their
+ * order, so pins and labels stay put while the base map changes.
+ */
+const keepAppLayers: TransformStyleFunction = (previous, next) => {
+  if (!previous) return next;
+  return {
+    ...next,
+    sources: {
+      ...next.sources,
+      ...Object.fromEntries(
+        Object.entries(previous.sources).filter(([id]) => APP_SOURCES.has(id)),
+      ),
+    },
+    layers: [
+      ...next.layers,
+      ...previous.layers.filter(
+        (layer) => "source" in layer && APP_SOURCES.has(layer.source),
+      ),
+    ],
+  };
+};
 
 /**
  * `moveend` already fires once per gesture, but inertia/momentum panning and
@@ -36,29 +86,25 @@ const REFERENCE_POINT_ZOOM = 11;
  */
 const BOUNDS_DEBOUNCE_MS = 250;
 
-/**
- * How far the viewport must drift from the anchor, as a fraction of its own
- * radius, before "search this area" is offered. ~0.35 means the anchor has
- * moved roughly a third of the way to the edge of the view — enough to be
- * looking somewhere else, not so little that a nudge surfaces the button.
- */
-const AREA_DRIFT_THRESHOLD = 0.35;
-
 /** Labels only appear once zoomed in far enough to be legible. */
 const LABEL_MIN_ZOOM = 9.5;
 
-const REFERENCE_DOT_RADIUS = 6;
-const REFERENCE_HALO_MIN_RADIUS = REFERENCE_DOT_RADIUS;
-const REFERENCE_HALO_MAX_RADIUS = 18;
-const REFERENCE_PULSE_MS = 1500;
-const REFERENCE_DOT_STROKE = "#141414"; // matches --background
-const REFERENCE_COLORS: Record<ReferencePoint["source"], string> = {
+const LOCATION_DOT_RADIUS = 6;
+const LOCATION_HALO_MIN_RADIUS = LOCATION_DOT_RADIUS;
+const LOCATION_HALO_MAX_RADIUS = 18;
+const LOCATION_PULSE_MS = 1500;
+const LOCATION_COLORS = {
   // Theme token, resolved at runtime (see getThemeColor). The theme's
   // secondary accent (cyan) is stored in --destructive.
   ip: "var(--destructive)",
   precise: "#34d399",
-  override: "#38bdf8",
 };
+
+/** Half the toggle button's width plus a gap, to keep it clear of the panel. */
+const TOGGLE_CLEARANCE = 128;
+
+/** Height of the mobile map attribution while it is still expanded. */
+const ATTRIBUTION_CLEARANCE = 64;
 
 /**
  * GL paint can't read CSS variables, so resolve "var(--x)" via the DOM.
@@ -86,20 +132,52 @@ function resolveColor(value: string): string {
 }
 
 /**
- * Text drawn next to the reference dot. Fixed wording for the two automatic
- * sources makes it clear how much to trust the dot's position: an IP lookup
- * is often off by kilometres, while "Dein Standort" is a GPS-grade fix.
- *
- * For `"ip"` this ignores `point.label`, even though `useReferencePoint`
- * stores the resolved city name there; a city name on the dot could read as
- * more precise than the lookup is. Overrides (city pill, search) show their
- * own label.
+ * Text drawn next to the location dot. The fixed wording makes it clear how
+ * much to trust the position: an IP lookup is often off by kilometres, while
+ * "Dein Standort" is a GPS-grade fix. The IP city name is left out on purpose;
+ * it could read as more precise than the lookup is.
  */
-function referenceLabel(point: ReferencePoint): string {
-  if (point.source === "ip") return "Ungefährer Standort";
-  if (point.source === "precise") return "Dein Standort";
-  return point.label;
+function locationLabel(place: MapPlace): string {
+  return place.source === "ip" ? "Ungefährer Standort" : "Dein Standort";
 }
+
+/** Freeform tags that mean a small-gauge film format (8mm has three names). */
+const SMALL_GAUGE_TAGS = new Set(["16mm", "8mm", "super 8"]);
+
+type PinFormat = "imax" | "70mm" | "35mm" | "film" | "standard";
+
+/**
+ * Which icon family a cinema gets. IMAX wins, then 70mm, 35mm and the
+ * small-gauge tags (16mm/8mm/Super 8). The latter have no icon of their own
+ * yet and reuse the generic film icon.
+ */
+function pinFormat(
+  cinema: Pick<CinemaMapPin, "has_imax" | "has_70mm" | "has_35mm" | "tags">,
+): PinFormat {
+  if (cinema.has_imax) return "imax";
+  if (cinema.has_70mm) return "70mm";
+  if (cinema.has_35mm) return "35mm";
+  if (
+    (cinema.tags ?? []).some((tag) =>
+      SMALL_GAUGE_TAGS.has(tag.trim().toLowerCase()),
+    )
+  ) {
+    return "film";
+  }
+  return "standard";
+}
+
+const PIN_ICONS = [
+  { name: "default_small", url: "/map/default_small.svg", width: 16, height: 16 },
+  { name: "film_small", url: "/map/film_small.svg", width: 16, height: 16 },
+  { name: "70mm_small", url: "/map/70mm_small.svg", width: 16, height: 16 },
+  { name: "imax_small", url: "/map/imax_small.svg", width: 16, height: 16 },
+  { name: "default_large", url: "/map/default_large.svg", width: 32, height: 24 },
+  { name: "film_large", url: "/map/film_large.svg", width: 32, height: 32 },
+  { name: "70mm_large", url: "/map/70mm_large.svg", width: 32, height: 32 },
+  { name: "35mm_large", url: "/map/35mm_large.svg", width: 32, height: 32 },
+  { name: "imax_large", url: "/map/imax_large.svg", width: 32, height: 22 },
+];
 
 /** Small icons below zoom 10, large ones from there on. */
 const PIN_ICON_IMAGE: ExpressionSpecification = [
@@ -107,14 +185,18 @@ const PIN_ICON_IMAGE: ExpressionSpecification = [
   ["zoom"],
   [
     "case",
-    ["==", ["get", "format"], "analog"], "film_small",
+    ["==", ["get", "format"], "70mm"], "70mm_small",
+    // 35mm and the small gauges share the small film icon.
+    ["in", ["get", "format"], ["literal", ["35mm", "film"]]], "film_small",
     ["==", ["get", "format"], "imax"], "imax_small",
     "default_small",
   ],
   10,
   [
     "case",
-    ["==", ["get", "format"], "analog"], "film_large",
+    ["==", ["get", "format"], "70mm"], "70mm_large",
+    ["==", ["get", "format"], "35mm"], "35mm_large",
+    ["==", ["get", "format"], "film"], "film_large",
     ["==", ["get", "format"], "imax"], "imax_large",
     "default_large",
   ],
@@ -141,42 +223,64 @@ const pinSize = (hovered: boolean): ExpressionSpecification => [
 ];
 
 interface MapViewProps {
+  mapTheme: MapTheme;
   cinemas: CinemaMapPin[];
   selectedCinema: CinemaMapPin | null;
   onSelectCinema: (id: string) => void;
-  referencePoint: ReferencePoint | null;
-  /**
-   * What the currently displayed results are scoped to — the active area
-   * filter's center, or the reference point. Panning away from it is what
-   * offers "search this area".
-   */
-  areaAnchor: Coordinates | null;
-  onSearchThisArea: (bounds: MapBounds) => void;
+  /** Place to fly to; a new object flies there again. */
+  mapTarget: MapPlace | null;
+  /** The visitor's position (IP or precise), drawn as a dot. */
+  userLocation: MapPlace | null;
+  /** What the side panel or bottom sheet hides of the map. */
+  insets: MapInsets;
+  /** Called once the visible area has settled after a move or layout change. */
+  onViewportChange: (viewport: VisibleViewport) => void;
+  listFollowsMap: boolean;
+  onToggleListFollowsMap: () => void;
+  /** Mark the point distances are measured from. */
+  showCenterDot: boolean;
   /**
    * Mobile only: visible height (px) of the bottom sheet covering the map.
    * Undefined on desktop, where the panel sits beside the map.
    */
   sheetHeight?: number;
-  hideAreaButton?: boolean;
+  /** The sheet leaves only a sliver of map: hide the button and the dot. */
+  isMapCovered?: boolean;
 }
 
 export default function MapView({
+  mapTheme,
   cinemas,
   selectedCinema,
   onSelectCinema,
-  referencePoint,
-  areaAnchor,
-  onSearchThisArea,
+  mapTarget,
+  userLocation,
+  insets,
+  onViewportChange,
+  listFollowsMap,
+  onToggleListFollowsMap,
+  showCenterDot,
   sheetHeight,
-  hideAreaButton = false,
+  isMapCovered = false,
 }: MapViewProps) {
   const mapRef = useRef<MapRef>(null);
+  const { styleUrl, tilted } = MAP_THEMES[mapTheme];
+  // The <Map> only gets the style it started with: later switches go through
+  // `setStyle` below, which can carry our layers over.
+  const [initialStyleUrl] = useState(styleUrl);
+  const appliedStyleRef = useRef(initialStyleUrl);
+  // Re-renders once the palette has changed, so the colors below are re-read.
+  useAppliedUiTheme();
+  const labelPaint = {
+    "text-color": resolveColor("var(--map-label)"),
+    "text-halo-color": resolveColor("var(--map-label-halo)"),
+    "text-halo-width": 1.5,
+    "text-halo-blur": 2,
+  };
   // The pulse animation must not start before `load`: it dirties the style
   // every frame, which keeps the map from ever reporting itself as loaded.
   const [mapLoaded, setMapLoaded] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | number | null>(null);
-  /** Last user-driven viewport; null while the camera is app-controlled. */
-  const [viewBounds, setViewBounds] = useState<MapBounds | null>(null);
   const boundsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -187,9 +291,11 @@ export default function MapView({
 
   // Read inside the camera effects below without re-running them on snap changes.
   const sheetHeightRef = useRef(sheetHeight);
+  const insetsRef = useRef(insets);
   useEffect(() => {
     sheetHeightRef.current = sheetHeight;
-  }, [sheetHeight]);
+    insetsRef.current = insets;
+  }, [sheetHeight, insets]);
 
   // Single source of truth for canvas sizing: anything that changes the map
   // container's box (window resize/rotation, panel or sheet layout, a web-font
@@ -209,62 +315,48 @@ export default function MapView({
     return () => observer.disconnect();
   }, [mapReady]);
 
-  /**
-   * Records the viewport the user has moved to, which is what
-   * "Diesen Bereich durchsuchen" would search.
-   *
-   * Edge cases:
-   * - App-driven camera moves (`flyTo` from a selection or reference point)
-   *   have no `originalEvent`; they clear `viewBounds` so the button never
-   *   appears for a view the user didn't choose.
-   * - Bursts of `moveend` (inertia, repeated wheel zoom) are coalesced by
-   *   restarting a 250 ms timer; only the last stop is read.
-   * - Bounds are read from the map when the timer fires, not from the event,
-   *   so they reflect the final settled viewport.
-   */
-  const handleMoveEnd = useCallback((event: ViewStateChangeEvent) => {
+  const reportViewport = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const container = map.getContainer();
+    const viewport = getVisibleViewport(
+      { width: container.clientWidth, height: container.clientHeight },
+      insetsRef.current,
+      (point) => map.unproject(point),
+    );
+    if (viewport) onViewportChange(viewport);
+  }, [onViewportChange]);
+
+  // The panel or sheet changing size moves the visible area without moving the
+  // map, so no `moveend` fires for it.
+  useEffect(() => {
+    if (mapLoaded) reportViewport();
+  }, [mapLoaded, insets, reportViewport]);
+
+  const cancelViewportReport = useCallback(() => {
     if (boundsTimerRef.current) clearTimeout(boundsTimerRef.current);
-
-    // A move with no originalEvent is the app placing the camera (flyTo to a
-    // new reference point or a selected cinema), not the user exploring —
-    // drop any pending offer rather than re-arming it against a viewport the
-    // user didn't choose.
-    if (!event.originalEvent) {
-      setViewBounds(null);
-      return;
-    }
-
-    const map = event.target;
-    boundsTimerRef.current = setTimeout(() => {
-      const bounds = map.getBounds();
-      setViewBounds({
-        west: bounds.getWest(),
-        south: bounds.getSouth(),
-        east: bounds.getEast(),
-        north: bounds.getNorth(),
-      });
-    }, BOUNDS_DEBOUNCE_MS);
   }, []);
 
-  const canSearchArea =
-    viewBounds !== null &&
-    (areaAnchor === null ||
-      hasDriftedFrom(viewBounds, areaAnchor, AREA_DRIFT_THRESHOLD));
+  /**
+   * Reports the visible area after every camera move, whether by the user, a
+   * `flyTo` or a container resize; never while the map is still being dragged.
+   * Bursts of `moveend` (inertia, repeated wheel zoom) are coalesced.
+   */
+  const handleMoveEnd = useCallback(() => {
+    cancelViewportReport();
+    boundsTimerRef.current = setTimeout(reportViewport, BOUNDS_DEBOUNCE_MS);
+  }, [cancelViewportReport, reportViewport]);
 
   // 1. Convert cinema pins to GeoJSON
-  // Categorizes formats: combines 35mm and 70mm as "analog", IMAX as "imax", rest as "standard"
+  // Picks one pin format per cinema, highest priority first:
+  // imax > 70mm > 35mm > film (16mm / 8mm / Super 8 tags) > standard.
   const geojson = useMemo<FeatureCollection<Point>>(() => {
     return {
       type: "FeatureCollection",
       features: cinemas.map((cinema) => {
-        const isAnalog = cinema.has_70mm || (cinema as any).has_35mm;
-        const format = cinema.has_imax
-          ? "imax"
-          : isAnalog
-            ? "analog"
-            : "standard";
-
-        const sortPriority = cinema.has_imax ? 2 : isAnalog ? 1 : 0;
+        const format = pinFormat(cinema);
+        const sortPriority =
+          format === "imax" ? 2 : format === "standard" ? 0 : 1;
 
         return {
           type: "Feature",
@@ -284,28 +376,28 @@ export default function MapView({
     };
   }, [cinemas]);
 
-  const referenceGeojson = useMemo<FeatureCollection<Point>>(
+  const locationGeojson = useMemo<FeatureCollection<Point>>(
     () => ({
       type: "FeatureCollection",
-      features: referencePoint
+      features: userLocation
         ? [
             {
               type: "Feature",
               geometry: {
                 type: "Point",
-                coordinates: [referencePoint.longitude, referencePoint.latitude],
+                coordinates: [userLocation.longitude, userLocation.latitude],
               },
-              properties: { label: referenceLabel(referencePoint) },
+              properties: { label: locationLabel(userLocation) },
             },
           ]
         : [],
     }),
-    [referencePoint]
+    [userLocation]
   );
-  const referenceColor = referencePoint
-    ? resolveColor(REFERENCE_COLORS[referencePoint.source])
-    : "#000000";
-  const isApproximate = referencePoint?.source === "ip";
+  const isApproximate = userLocation?.source === "ip";
+  const locationColor = resolveColor(
+    isApproximate ? LOCATION_COLORS.ip : LOCATION_COLORS.precise,
+  );
 
   // Pulse ring around the approximate location (GL equivalent of animate-ping).
   useEffect(() => {
@@ -313,14 +405,14 @@ export default function MapView({
     let frame = 0;
     const tick = (now: number) => {
       const map = mapRef.current?.getMap();
-      if (map?.getLayer("reference-halo")) {
-        const t = (now % REFERENCE_PULSE_MS) / REFERENCE_PULSE_MS;
+      if (map?.getLayer("user-location-halo")) {
+        const t = (now % LOCATION_PULSE_MS) / LOCATION_PULSE_MS;
         map.setPaintProperty(
-          "reference-halo",
+          "user-location-halo",
           "circle-radius",
-          REFERENCE_HALO_MIN_RADIUS + t * (REFERENCE_HALO_MAX_RADIUS - REFERENCE_HALO_MIN_RADIUS)
+          LOCATION_HALO_MIN_RADIUS + t * (LOCATION_HALO_MAX_RADIUS - LOCATION_HALO_MIN_RADIUS)
         );
-        map.setPaintProperty("reference-halo", "circle-opacity", 0.6 * (1 - t));
+        map.setPaintProperty("user-location-halo", "circle-opacity", 0.6 * (1 - t));
       }
       frame = requestAnimationFrame(tick);
     };
@@ -368,16 +460,7 @@ export default function MapView({
     // Upsample factor so WebGL textures remain crisp when icon-size reaches 1.75x
     const renderScale = 3; 
 
-    const icons = [
-      { name: "default_small", url: "/map/default_small.svg", width: 16, height: 16 },
-      { name: "film_small", url: "/map/film_small.svg", width: 16, height: 16 },
-      { name: "imax_small", url: "/map/imax_small.svg", width: 16, height: 16 },
-      { name: "default_large", url: "/map/default_large.svg", width: 32, height: 24 },
-      { name: "film_large", url: "/map/film_large.svg", width: 32, height: 32 },
-      { name: "imax_large", url: "/map/imax_large.svg", width: 32, height: 22 },
-    ];
-
-    icons.forEach(({ name, url, width, height }) => {
+    const addIcon = ({ name, url, width, height }: (typeof PIN_ICONS)[number]) => {
       const img = new Image();
       img.onload = () => {
         if (map.hasImage(name)) return;
@@ -393,8 +476,47 @@ export default function MapView({
         map.addImage(name, img, { pixelRatio: dpr * renderScale });
       };
       img.src = url;
+    };
+
+    PIN_ICONS.forEach(addIcon);
+    // Should a style switch ever rebuild from scratch, the images are gone:
+    // load them again when a layer asks.
+    map.on("styleimagemissing", ({ id }) => {
+      const icon = PIN_ICONS.find((entry) => entry.name === id);
+      if (icon) addIcon(icon);
     });
   };
+
+
+  // Read by the camera effect without re-running it on a style switch.
+  const tiltedRef = useRef(tilted);
+  useEffect(() => {
+    tiltedRef.current = tilted;
+  }, [tilted]);
+
+  // Switch the base map, and tilt or flatten the camera to match.
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    if (!map || !mapLoaded || appliedStyleRef.current === styleUrl) return;
+    appliedStyleRef.current = styleUrl;
+    map.setStyle(styleUrl, { transformStyle: keepAppLayers });
+
+    if (!tilted) {
+      if (map.getPitch() || map.getBearing()) map.easeTo({ pitch: 0, bearing: 0 });
+    } else if (selectedCinema) {
+      map.easeTo({
+        center: [selectedCinema.longitude, selectedCinema.latitude],
+        zoom: Math.max(map.getZoom(), CINEMA_ZOOM_3D),
+        pitch: CINEMA_PITCH_3D,
+        padding: {
+          top: 0,
+          right: 0,
+          bottom: sheetHeightRef.current ?? 0,
+          left: insetsRef.current.left,
+        },
+      });
+    }
+  }, [styleUrl, tilted, mapLoaded, selectedCinema]);
 
   // 3. Handle camera transition on selected cinema change
   useEffect(() => {
@@ -402,29 +524,44 @@ export default function MapView({
 
     mapRef.current.flyTo({
       center: [selectedCinema.longitude, selectedCinema.latitude],
-      zoom: Math.max(mapRef.current.getZoom(), 13),
-      // Aim at the part of the map the sheet leaves uncovered.
-      padding: { bottom: sheetHeightRef.current ?? 0 },
+      zoom: Math.max(
+        mapRef.current.getZoom(),
+        tiltedRef.current ? CINEMA_ZOOM_3D : CINEMA_ZOOM,
+      ),
+      pitch: tiltedRef.current ? CINEMA_PITCH_3D : 0,
+      // Aim at the part of the map the panel or sheet leaves uncovered.
+      padding: {
+        top: 0,
+        right: 0,
+        bottom: sheetHeightRef.current ?? 0,
+        left: insetsRef.current.left,
+      },
       duration: 600,
       essential: true,
     });
   }, [selectedCinema]);
 
-  // 3b. Fly to the reference point (IP lookup or a picked city) at a
-  // city/regional zoom level. Skipped while a cinema is selected so it
-  // doesn't fight the camera transition above.
+  // 3b. Fly to a chosen place (IP lookup, city, search, precise location) at a
+  // city/regional zoom level. Skipped while a cinema is selected so it doesn't
+  // fight the camera transition above. The ref makes each target fly once, even
+  // if it arrives before the map has loaded.
+  const flownTargetRef = useRef<MapPlace | null>(null);
   useEffect(() => {
-    if (!referencePoint || selectedCinema || !mapRef.current) return;
+    if (!mapTarget || !mapLoaded || flownTargetRef.current === mapTarget) return;
+    flownTargetRef.current = mapTarget;
+    if (selectedCinema) return;
 
-    mapRef.current.flyTo({
-      center: [referencePoint.longitude, referencePoint.latitude],
-      zoom: REFERENCE_POINT_ZOOM,
-      padding: { bottom: sheetHeightRef.current ?? 0 },
+    mapRef.current?.flyTo({
+      center: [mapTarget.longitude, mapTarget.latitude],
+      zoom: PLACE_ZOOM,
+      pitch: 0,
+      // Same area as the reference point, so the target lands on the dot.
+      padding: { top: 0, right: 0, ...insetsRef.current },
       duration: 800,
       essential: true,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [referencePoint]);
+  }, [mapTarget, mapLoaded]);
 
   // 4. Handle GPU vector layer clicks
   /**
@@ -520,7 +657,7 @@ export default function MapView({
         maxZoom={GERMANY_MAX_ZOOM}
         maxBounds={GERMANY_BOUNDS}
         style={{ width: "100%", height: "100%" }}
-        mapStyle="https://tiles.openfreemap.org/styles/dark"
+        mapStyle={initialStyleUrl}
         // Appends to the required OpenStreetMap/MapLibre attribution text
         // already shown by the style, rather than adding a second overlay.
         attributionControl={{
@@ -535,21 +672,31 @@ export default function MapView({
         onClick={handleMapClick}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        onMoveStart={clearHover}
+        onMoveStart={() => {
+          clearHover();
+          cancelViewportReport();
+        }}
         onLoad={handleMapLoad}
         onMoveEnd={handleMoveEnd}
       >
         {/* Built-in Navigation Controls */}
         {sheetHeight === undefined && (
-          <NavigationControl position="bottom-right" showCompass={false} />
+          // Controls are created once, hence the key. The compass (reset to
+          // north-up and flat) is only needed where the camera tilts.
+          <NavigationControl
+            key={tilted ? "3d" : "flat"}
+            position="bottom-right"
+            showCompass={tilted}
+            visualizePitch
+          />
         )}
 
-        {/* Reference point label — declared before the cinema layers so it is
+        {/* Location label — declared before the cinema layers so it is
             placed after (= loses collisions to) the cinema labels. */}
-        {referencePoint && (
-          <Source id="reference-label-source" type="geojson" data={referenceGeojson}>
+        {userLocation && (
+          <Source id="user-location-label-source" type="geojson" data={locationGeojson}>
             <Layer
-              id="reference-label"
+              id="user-location-label"
               type="symbol"
               minzoom={LABEL_MIN_ZOOM}
               layout={{
@@ -565,10 +712,7 @@ export default function MapView({
                 "text-padding": 2,
               }}
               paint={{
-                "text-color": "#ffffff",
-                "text-halo-color": "#000000",
-                "text-halo-width": 1.5,
-                "text-halo-blur": 2,
+                ...labelPaint,
               }}
             />
           </Source>
@@ -600,10 +744,7 @@ export default function MapView({
                 "text-padding": 2,
               }}
               paint={{
-                "text-color": "#ffffff",
-                "text-halo-color": "#000000",
-                "text-halo-width": 1.5,
-                "text-halo-blur": 2,
+                ...labelPaint,
                 // Hovered/selected cinemas get their own always-on label below.
                 "text-opacity": ["case", ["boolean", ["feature-state", "focus"], false], 0, 1],
               }}
@@ -657,35 +798,32 @@ export default function MapView({
                 "text-ignore-placement": true,
               }}
               paint={{
-                "text-color": "#ffffff",
-                "text-halo-color": "#000000",
-                "text-halo-width": 1.5,
-                "text-halo-blur": 2,
+                ...labelPaint,
               }}
             />
           </Source>
 
-        {/* Reference point dot — last, so it is drawn above the cinema pins.
+        {/* Location dot — last, so it is drawn above the cinema pins.
             Circle layers never take part in label collision. To swap in a
-            custom icon later, replace the "reference-dot" layer. */}
-        {referencePoint && (
-          <Source id="reference-dot-source" type="geojson" data={referenceGeojson}>
+            custom icon later, replace the "user-location-dot" layer. */}
+        {userLocation && (
+          <Source id="user-location-dot-source" type="geojson" data={locationGeojson}>
             <Layer
-              id="reference-halo"
+              id="user-location-halo"
               type="circle"
               paint={{
-                "circle-color": referenceColor,
-                "circle-radius": REFERENCE_HALO_MIN_RADIUS,
-                "circle-opacity": referencePoint.source === "ip" ? 0.6 : 0,
+                "circle-color": locationColor,
+                "circle-radius": LOCATION_HALO_MIN_RADIUS,
+                "circle-opacity": isApproximate ? 0.6 : 0,
               }}
             />
             <Layer
-              id="reference-dot"
+              id="user-location-dot"
               type="circle"
               paint={{
-                "circle-color": referenceColor,
-                "circle-radius": REFERENCE_DOT_RADIUS,
-                "circle-stroke-color": REFERENCE_DOT_STROKE,
+                "circle-color": locationColor,
+                "circle-radius": LOCATION_DOT_RADIUS,
+                "circle-stroke-color": resolveColor("var(--map-dot-stroke)"),
                 "circle-stroke-width": 2,
               }}
             />
@@ -693,23 +831,61 @@ export default function MapView({
         )}
       </Map>
 
-      {/* Sits below the list panel's z-20 so it can never cover it. */}
-      {canSearchArea && !hideAreaButton && (
-        <button
-          type="button"
-          onClick={() => onSearchThisArea(viewBounds)}
-          // On mobile it floats just above the sheet (Google/Apple Maps
-          // convention); on desktop it stays at the top of the map.
-          style={sheetHeight === undefined ? undefined : { bottom: sheetHeight + 16 }}
-          className={`animate-in fade-in absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/10 bg-card/90 px-4 py-2 text-sm font-medium text-foreground shadow-lg backdrop-blur-xl hover:bg-card ${
-            sheetHeight === undefined
-              ? "slide-in-from-top-2 top-4 transition-colors duration-200"
-              : "slide-in-from-bottom-2 transition-[bottom,background-color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]"
-          }`}
+      {/* The reference point: the middle of the uncovered part of the map. A
+          hollow ring, so it can't be mistaken for a (filled) cinema pin. */}
+      {showCenterDot && mapLoaded && !isMapCovered && (
+        <div
+          aria-hidden
+          data-testid="center-dot"
+          className="pointer-events-none absolute z-10 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.55),inset_0_0_0_1px_rgb(0_0_0/0.55)]"
+          style={{
+            left: `calc(50% + ${insets.left / 2}px)`,
+            top: `calc(50% - ${insets.bottom / 2}px)`,
+          }}
         >
-          <Search className="size-4" />
-          Diesen Bereich durchsuchen
-        </button>
+          <span className="size-2 rounded-full bg-primary ring-1 ring-black/55" />
+        </div>
+      )}
+
+      {/* Sits below the list panel's z-20 so it can never cover it. */}
+      {!isMapCovered && (
+        <div
+          // On mobile it floats above the sheet and the (required) map
+          // attribution (Google/Apple Maps convention); on desktop it stays at the top centre of the map,
+          // moving right of the panel, and below the style switch, when the
+          // window is too narrow for that.
+          style={
+            sheetHeight === undefined
+              ? { left: `max(50%, ${insets.left + TOGGLE_CLEARANCE}px)` }
+              : { bottom: sheetHeight + ATTRIBUTION_CLEARANCE }
+          }
+          className={cn(
+            "absolute z-10 -translate-x-1/2",
+            sheetHeight === undefined
+              ? "top-4 max-[960px]:top-18"
+              : "left-1/2 transition-[bottom] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]",
+          )}
+        >
+          <Button
+            variant={listFollowsMap ? "default" : "outline"}
+            aria-pressed={listFollowsMap}
+            onClick={onToggleListFollowsMap}
+            className={cn(
+              "h-9 gap-2 rounded-full px-4 shadow-lg",
+              !listFollowsMap &&
+                "border-border bg-card/90 text-foreground backdrop-blur-xl hover:bg-card dark:border-border dark:bg-card/90 dark:hover:bg-card",
+            )}
+          >
+            {listFollowsMap ? (
+              <>
+                In diesem Kartenbereich
+                <X aria-hidden />
+              </>
+            ) : (
+              "Auf Kartenbereich begrenzen"
+            )}
+          </Button>
+        </div>
       )}
     </div>
   );

@@ -103,8 +103,8 @@ export function ImageLightbox({ images, startIndex, title, onClose }: ImageLight
       // `open:flex` (not plain `flex`) so a dialog that isn't open yet stays display:none.
       className="m-0 h-dvh max-h-none w-screen max-w-none items-center justify-center border-0 bg-transparent p-0 text-foreground backdrop:bg-black/80 backdrop:backdrop-blur-sm open:flex open:animate-in open:fade-in motion-reduce:animate-none"
     >
-      <div className="flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-white/10 bg-card/95 shadow-2xl md:h-[60vh] md:w-[60vw]">
-        <div className="flex shrink-0 items-center gap-3 border-b border-white/10 px-4 py-2">
+      <div className="flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-xl border border-border bg-card/95 shadow-2xl md:h-[60vh] md:w-[60vw]">
+        <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2">
           <h2 id={titleId} className="min-w-0 flex-1 truncate text-sm font-semibold">
             {title}
           </h2>
@@ -194,7 +194,7 @@ export function ImageLightbox({ images, startIndex, title, onClose }: ImageLight
 
         <CinemaImageCredit
           image={current}
-          className="shrink-0 border-t border-white/10 px-4 py-2 text-xs text-muted-foreground"
+          className="shrink-0 border-t border-border px-4 py-2 text-xs text-muted-foreground"
         />
       </div>
     </dialog>

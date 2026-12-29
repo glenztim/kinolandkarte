@@ -1,12 +1,14 @@
 "use client";
 
-import { LocateFixed, Square, X } from "lucide-react";
+import { LocateFixed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CinemaSearchField } from "@/components/map/CinemaSearchField";
 import { FilterPillsRow } from "@/components/map/FilterPillsRow";
+import type { ExtraFilterOptions } from "@/lib/filterOptions";
 import { CuratedCarousel } from "@/components/map/CuratedCarousel";
 import { CinemaList } from "@/components/map/CinemaList";
+import { CinemaListEmpty } from "@/components/map/CinemaListEmpty";
 import { ListSortSelect } from "@/components/map/ListSortSelect";
 import type { ListSortMode } from "@/lib/listSort";
 import type { PopularCity } from "@/lib/popularCities";
@@ -29,9 +31,12 @@ interface CinemaListCardProps {
   locationError: string | null;
   isPreciseLocationActive: boolean;
 
-  isAreaFilterActive: boolean;
-  onClearAreaFilter: () => void;
+  /** Nothing is in the visible map area, but there are cinemas elsewhere. */
+  isAreaEmpty: boolean;
+  onShowAllCinemas: () => void;
+  scrollResetKey: unknown;
 
+  extraFilterOptions: ExtraFilterOptions;
   activeSignatureTags: string[];
   onToggleSignatureTag: (tag: string) => void;
   activePracticalKeys: string[];
@@ -65,8 +70,10 @@ export function CinemaListCard({
   isLocating,
   locationError,
   isPreciseLocationActive,
-  isAreaFilterActive,
-  onClearAreaFilter,
+  isAreaEmpty,
+  onShowAllCinemas,
+  scrollResetKey,
+  extraFilterOptions,
   activeSignatureTags,
   onToggleSignatureTag,
   activePracticalKeys,
@@ -82,8 +89,8 @@ export function CinemaListCard({
   onSelectCinema,
 }: CinemaListCardProps) {
   return (
-    <Card className="flex h-full w-95 max-w-[90vw] flex-col gap-0 overflow-hidden border-white/10 bg-card/70 p-0 backdrop-blur-xl">
-      <CardHeader className="gap-2 border-b border-white/10 bg-card/95 py-4 backdrop-blur-xl">
+    <Card className="flex h-full w-95 max-w-[90vw] flex-col gap-0 overflow-hidden border-border bg-card/70 p-0 backdrop-blur-xl rounded-3xl">
+      <CardHeader className="gap-2 border-b border-border bg-card/95 px-3 py-4 backdrop-blur-xl">
         <CardTitle className="sr-only">Kinos in Deutschland</CardTitle>
         <div className="flex flex-col gap-1">
           <CinemaSearchField
@@ -104,7 +111,7 @@ export function CinemaListCard({
             className="w-fit px-1 text-muted-foreground hover:text-foreground"
           >
             <LocateFixed
-              className={isPreciseLocationActive ? "text-emerald-400" : undefined}
+              className={isPreciseLocationActive ? "text-emerald-400 light:text-emerald-600" : undefined}
             />
             {isLocating
               ? "Standort wird ermittelt…"
@@ -117,24 +124,8 @@ export function CinemaListCard({
           )}
         </div>
 
-        {isAreaFilterActive && (
-          <div className="flex items-center gap-2 rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5">
-            <Square className="size-3.5 shrink-0 text-sky-400" />
-            <span className="flex-1 text-xs font-medium text-foreground">
-              Auf Kartenbereich eingegrenzt
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={onClearAreaFilter}
-              aria-label="Bereichsfilter aufheben"
-            >
-              <X />
-            </Button>
-          </div>
-        )}
-
         <FilterPillsRow
+          extraOptions={extraFilterOptions}
           activeSignatureTags={activeSignatureTags}
           onToggleSignatureTag={onToggleSignatureTag}
           activePracticalKeys={activePracticalKeys}
@@ -174,15 +165,14 @@ export function CinemaListCard({
               Kinos konnten nicht geladen werden.
             </p>
           ) : cinemas.length === 0 ? (
-            <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-              Keine Kinos gefunden.
-            </p>
+            <CinemaListEmpty isAreaEmpty={isAreaEmpty} onShowAll={onShowAllCinemas} />
           ) : (
             <div className="min-h-0 flex-1">
               <CinemaList
                 cinemas={cinemas}
                 selectedCinemaId={selectedCinemaId}
                 onSelectCinema={onSelectCinema}
+                scrollResetKey={scrollResetKey}
               />
             </div>
           )}

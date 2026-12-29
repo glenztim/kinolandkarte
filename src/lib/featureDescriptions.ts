@@ -10,6 +10,12 @@ export interface FeatureDescription {
    * skewed by under-seeded tags.
    */
   desirability: number;
+  /**
+   * Other spellings of this tag as they occur in the free-form `tags` column
+   * (matched exactly, like the key itself). The key is the canonical spelling
+   * and what the UI shows; aliases only widen the match.
+   */
+  tagAliases?: string[];
 }
 
 /**
@@ -31,12 +37,6 @@ export const FEATURE_DESCRIPTIONS: Record<string, FeatureDescription> = {
     premium: true,
     desirability: 6,
   },
-  "IMAX 3D": {
-    label: "IMAX 3D",
-    description: "IMAX-Großformat in stereoskopischem 3D",
-    premium: true,
-    desirability: 6,
-  },
   "Dolby Atmos": {
     label: "Dolby Atmos",
     description: "Immersiver, objektbasierter Raumklang",
@@ -54,6 +54,19 @@ export const FEATURE_DESCRIPTIONS: Record<string, FeatureDescription> = {
     description: "Analoge 35-mm-Filmprojektion",
     premium: false,
     desirability: 4,
+  },
+  "16mm": {
+    label: "16mm",
+    description: "Analoge 16-mm-Filmprojektion",
+    premium: false,
+    desirability: 6,
+  },
+  "8mm": {
+    label: "8mm",
+    description: "Analoge 8-mm-Filmprojektion (inkl. Super 8)",
+    premium: false,
+    desirability: 7,
+    tagAliases: ["Super 8"],
   },
   "4DX": {
     label: "4DX",
@@ -73,11 +86,13 @@ export const FEATURE_DESCRIPTIONS: Record<string, FeatureDescription> = {
     premium: false,
     desirability: 9,
   },
-  iSens: {
-    label: "iSens",
+  iSense: {
+    label: "iSense",
     description: "Premium-Saal mit Laser-Projektion und Dolby Atmos",
     premium: true,
     desirability: 8,
+    // "iSens" is a spelling variant that exists in the data (2 of 11 rows).
+    tagAliases: ["iSens"],
   },
   Laser: {
     label: "Laser",
@@ -115,6 +130,12 @@ export const FEATURE_DESCRIPTIONS: Record<string, FeatureDescription> = {
     premium: false,
     desirability: 1,
   },
+  Autokino: {
+    label: "Autokino",
+    description: "Filme vom eigenen Auto aus sehen",
+    premium: false,
+    desirability: 5,
+  },
   "Open Air": {
     label: "Open Air",
     description: "Vorführung unter freiem Himmel",
@@ -146,12 +167,12 @@ export const PRIMARY_FORMAT_PRIORITY = [
   "D-BOX",
   "Laser",
   "35mm",
-  "IMAX 3D",
-  "iSens",
+  "iSense",
 ];
 
-/** The six signature pills shown in the compact quick-filter row. */
+/** The signature pills shown in the quick-filter row (always visible). */
 export const SIGNATURE_PILL_TAGS = [
+  "35mm",
   "70mm",
   "IMAX",
   "Dolby Atmos",
@@ -160,9 +181,52 @@ export const SIGNATURE_PILL_TAGS = [
   "Arthouse",
 ];
 
+/**
+ * Order of the filters in the expanded "Weitere Merkmale" group: film formats
+ * first (35mm itself is a quick pill), then picture/sound/experience formats, special venue types last.
+ * Tags missing here still show up, after the listed ones. Quick-filter tags
+ * (`SIGNATURE_PILL_TAGS`) are never repeated in that group.
+ */
+const EXTRA_FILTER_TAG_ORDER = [
+  "16mm",
+  "8mm",
+  "Laser",
+  "HFR",
+  "3D",
+  "4D",
+  "4DX",
+  "D-BOX",
+  "iSense",
+  "Kuppelkino",
+  "Digital",
+  "Originalversion",
+  "Autokino",
+  "Open Air",
+];
+
+/** Every signature tag that is not a quick-filter pill, in display order. */
+export const EXTRA_FILTER_TAGS: string[] = Object.keys(FEATURE_DESCRIPTIONS)
+  .filter((tag) => !SIGNATURE_PILL_TAGS.includes(tag))
+  .sort((a, b) => {
+    const rank = (tag: string) => {
+      const index = EXTRA_FILTER_TAG_ORDER.indexOf(tag);
+      return index === -1 ? EXTRA_FILTER_TAG_ORDER.length : index;
+    };
+    return rank(a) - rank(b);
+  });
+
+/** Maps an alias spelling from the `tags` column to its canonical key. */
+export function canonicalizeTag(tag: string): string {
+  if (tag in FEATURE_DESCRIPTIONS) return tag;
+  const entry = Object.entries(FEATURE_DESCRIPTIONS).find(([, description]) =>
+    description.tagAliases?.includes(tag),
+  );
+  return entry ? entry[0] : tag;
+}
+
 export function getFeatureDescription(tag: string): FeatureDescription {
   return (
-    FEATURE_DESCRIPTIONS[tag] ?? {
+    FEATURE_DESCRIPTIONS[canonicalizeTag(tag)] ?? {
       label: tag,
       description: tag,
       premium: false,

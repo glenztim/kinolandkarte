@@ -22,6 +22,7 @@ import { IMAGE_VARIANT, getImageUrl } from "@/lib/imageUrl";
 import { BLUR_DATA_URL } from "@/lib/imagePlaceholder";
 import {
   PRIMARY_FORMAT_PRIORITY,
+  canonicalizeTag,
   getFeatureDescription,
 } from "@/lib/featureDescriptions";
 import { CinemaFeatureSections } from "@/components/map/CinemaFeatures";
@@ -84,8 +85,9 @@ const FEATURE_FLAG_LABELS: Record<string, string> = {
  * Edge cases:
  * - A feature present both as a flag and as a tag (e.g. `has_imax` plus
  *   "IMAX" in `tags`) appears once; the `Set` dedupes exact label matches.
- * - Labels that differ only in spelling ("Dolby-Atmos" vs "Dolby Atmos") are
- *   not merged.
+ * - Tag aliases (e.g. "iSens") are mapped to their canonical spelling
+ *   ("iSense"); other spelling differences ("Dolby-Atmos" vs "Dolby Atmos")
+ *   are not merged.
  * - `tags` may be null.
  * - Order is flags first (in table order), then tags, then "Arthouse".
  *
@@ -96,7 +98,6 @@ function getFeatureTags(cinema: CinemaDetails) {
   // 1. Explicitly type the tuple array to fix the implicit 'any' binding errors
   const FEATURE_FLAG_LABELS: [keyof CinemaDetails, string][] = [
     ["has_imax", "IMAX"],
-    ["has_imax3d", "IMAX 3D"],
     ["has_70mm", "70mm"],
     ["has_35mm", "35mm"],
     ["has_dolby_atmos", "Dolby Atmos"],
@@ -113,7 +114,10 @@ function getFeatureTags(cinema: CinemaDetails) {
   ).map(([, label]) => label);
 
   // 3. Combine with tags array, safely handling null/undefined values
-  const tags = new Set([...fromFlags, ...(cinema.tags || [])]);
+  const tags = new Set([
+    ...fromFlags,
+    ...(cinema.tags || []).map(canonicalizeTag),
+  ]);
 
   if (cinema.is_arthouse) {
     tags.add("Arthouse");
@@ -203,8 +207,8 @@ export function CinemaDetailView({
   onBack,
 }: CinemaDetailViewProps) {
   return (
-    <Card className="animate-in fade-in slide-in-from-left-4 flex h-full w-95 max-w-[90vw] flex-col gap-0 overflow-hidden border-white/10 bg-card/70 p-0 backdrop-blur-xl duration-300 ease-out">
-      <CardHeader className="border-b border-white/10 bg-card/95 py-3 backdrop-blur-xl">
+    <Card className="animate-in fade-in slide-in-from-left-4 flex h-full w-95 max-w-[90vw] flex-col gap-0 overflow-hidden border-border bg-card/70 p-0 backdrop-blur-xl duration-300 ease-out">
+      <CardHeader className="border-b border-border bg-card/95 py-3 backdrop-blur-xl">
         <Button variant="ghost" size="sm" onClick={onBack} className="w-fit">
           <ArrowLeft />
           Zurück
@@ -403,7 +407,7 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
             {heritageLabel && (
               <Badge
                 variant="secondary"
-                className="gap-1 border-primary/30 bg-primary/10 text-white"
+                className="gap-1 border-primary/30 bg-primary/10 text-foreground"
                 title={cinema.heritage_status ?? undefined}
               >
                 <Landmark className="size-3" />
@@ -422,7 +426,7 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
         {/* 2. Inset Wrapper (Paddings match the rest of the card content) */}
         <div className="p-4 pb-0">
           {/* 3. Hero Image Container */}
-          <div className="relative h-40 w-full overflow-hidden rounded-lg bg-slate-900">
+          <div className="relative h-40 w-full overflow-hidden rounded-lg bg-slate-900 light:bg-muted">
             {/* The photo itself is the click target for the lightbox. A real
                 <button> (not an onClick on the img) so it is keyboard
                 focusable. The badges below are siblings, not children: links
@@ -582,7 +586,7 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
                     <li key={tag} className="flex items-center gap-3">
                       <Badge
                         variant={premium ? "default" : "secondary"}
-                        className="shrink-0 border-primary/30 bg-primary/10 text-white"
+                        className="shrink-0 border-primary/30 bg-primary/10 text-foreground"
                         shape="square"
                       >
                         {label}

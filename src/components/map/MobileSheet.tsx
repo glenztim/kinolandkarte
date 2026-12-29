@@ -86,7 +86,7 @@ export function MobileSheet({
           // Autofocusing the search field would pop the keyboard on load.
           onOpenAutoFocus={(event) => event.preventDefault()}
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-30 flex h-dvh flex-col rounded-t-2xl border border-b-0 border-white/10 bg-card/95 shadow-2xl outline-none backdrop-blur-xl"
+          className="fixed inset-x-0 bottom-0 z-30 flex h-dvh flex-col rounded-t-2xl border border-b-0 border-border bg-card/95 shadow-2xl outline-none backdrop-blur-xl"
         >
           <Drawer.Title className="sr-only">Kinos in Deutschland</Drawer.Title>
           <Drawer.Handle className="mt-3 mb-2 shrink-0" />

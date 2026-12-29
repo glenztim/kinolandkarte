@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* `light:` utilities apply while the light palette is active (map page only). */
+@custom-variant light (&:where([data-theme="light"] *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -46,8 +49,9 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Kinokarte is dark-only by design (no light/dark toggle), so the palette
-   lives directly on :root instead of behind a .dark class. */
+/* Dark is the default palette and lives directly on :root. The map style
+   toggle switches to the light one via data-theme on <html> (see
+   src/lib/mapThemes.ts); other pages are always dark. */
 :root {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
@@ -83,6 +87,45 @@
   --sidebar-ring: #FF7D00;
   --font-sans: var(--font-montserrat);
   --font-serif: var(--font-lora);
+  /* Read by MapView. Hex only: MapLibre can't parse oklch(). */
+  --map-label: #ffffff;
+  --map-label-halo: #000000;
+  --map-dot-stroke: #141414;
+  --scrollbar-track: oklch(0.205 0 0);
+  --scrollbar-thumb: oklch(0.439 0 0);
+  --scrollbar-thumb-hover: oklch(0.556 0 0);
+}
+
+/* Light palette (white and grey), shared by the "Hell" and "3D" map styles. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: oklch(90% 0.00011 271.152);
+  --foreground: oklch(0.205 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.205 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.48 0 0);
+  --accent: oklch(0.94 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* Darker cyan: the dark theme's #42BFDD is unreadable on white. */
+  --destructive: #0e7490;
+  --border: oklch(0 0 0 / 10%);
+  --input: oklch(0 0 0 / 15%);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.955 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0 0 0 / 10%);
+  --map-label: #1f1f1f;
+  --map-label-halo: #ffffff;
+  --map-dot-stroke: #ffffff;
+  --scrollbar-track: oklch(0.955 0 0);
+  --scrollbar-thumb: oklch(0.8 0 0);
+  --scrollbar-thumb-hover: oklch(0.708 0 0);
 }
 
 @layer base {
@@ -149,6 +192,41 @@ body {
   color: #00ffff !important;
 }
 
+/* Map zoom and compass buttons: near-black or white, following the palette.
+   Scoped under .maplibregl-map to outrank maplibre-gl.css, which loads later. */
+.maplibregl-map .maplibregl-ctrl-group {
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+}
+
+.maplibregl-map .maplibregl-ctrl-group button {
+  width: 32px;
+  height: 32px;
+}
+
+.maplibregl-map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+
+.maplibregl-map .maplibregl-ctrl-group button:not(:disabled):hover {
+  background-color: var(--muted);
+}
+
+/* The default focus glow would be clipped by the rounded group. */
+.maplibregl-map .maplibregl-ctrl-group button:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* MapLibre's icons are dark images, so the dark palette inverts them. */
+:root:not([data-theme="light"]) .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+
 /* Mobile bottom sheet: keep the map bottom controls (attribution, legally
    required) above the sheet instead of underneath it. */
 .map-sheet-inset .maplibregl-ctrl-bottom-left,
@@ -157,7 +235,7 @@ body {
   transition: bottom 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* Scrollbars. The app is dark-only, so tell the browser: this also darkens
+/* Scrollbars. Dark by default, so tell the browser: this also darkens
    native scrollbars/form controls. Each engine gets exactly one system:
    Chromium/WebKit the ::-webkit-scrollbar set (full control, so the thumb can
    be a pill), Firefox the standard properties. They must not overlap —
@@ -170,7 +248,7 @@ body {
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: oklch(0.439 0 0) oklch(0.205 0 0);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   }
 }
 
@@ -181,13 +259,13 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: oklch(0.205 0 0);
+  background: var(--scrollbar-track);
 }
 
 /* Transparent border + padding-box clip insets the thumb from the track edge
    while the radius rounds it into a pill. */
 ::-webkit-scrollbar-thumb {
-  background: oklch(0.439 0 0);
+  background: var(--scrollbar-thumb);
   background-clip: padding-box;
   border: 2px solid transparent;
   border-radius: 9999px;
@@ -196,7 +274,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.556 0 0);
+  background: var(--scrollbar-thumb-hover);
   background-clip: padding-box;
 }
 
@@ -208,7 +286,7 @@ body {
 }
 
 ::-webkit-scrollbar-corner {
-  background: oklch(0.205 0 0);
+  background: var(--scrollbar-track);
 }
 
 /* Firefox's native scrollbar shape (square thumb, arrow buttons) can't be

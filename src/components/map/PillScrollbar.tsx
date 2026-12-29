@@ -135,7 +135,7 @@ export function PillScrollbar({ element, contentKey }: PillScrollbarProps) {
     >
       <div
         onPointerDown={onThumbPointerDown}
-        className="absolute inset-x-0.5 cursor-default touch-none rounded-full bg-white/25 transition-colors hover:bg-white/40 active:bg-white/50"
+        className="absolute inset-x-0.5 cursor-default touch-none rounded-full bg-foreground/25 transition-colors hover:bg-foreground/40 active:bg-foreground/50"
         style={{ top: thumb.top, height: thumb.height }}
       />
     </div>

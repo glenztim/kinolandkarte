@@ -2,8 +2,10 @@
 
 import { CinemaSearchField } from "@/components/map/CinemaSearchField";
 import { FilterPillsRow } from "@/components/map/FilterPillsRow";
+import type { ExtraFilterOptions } from "@/lib/filterOptions";
 import { CuratedCarousel } from "@/components/map/CuratedCarousel";
 import { CinemaList } from "@/components/map/CinemaList";
+import { CinemaListEmpty } from "@/components/map/CinemaListEmpty";
 import { ListSortSelect } from "@/components/map/ListSortSelect";
 import { useElementHeight } from "@/hooks/useElementHeight";
 import type { SheetSnap } from "@/components/map/MobileSheet";
@@ -11,8 +13,8 @@ import type { ListSortMode } from "@/lib/listSort";
 import type { PopularCity } from "@/lib/popularCities";
 import type { CinemaImage, CinemaMapPin } from "@/types/cinema";
 
-/** Room reserved above the virtualized list (its heading). */
-const LIST_HEADING_HEIGHT = 32;
+/** Room reserved above the virtualized list (heading and sort, on two lines). */
+const LIST_HEADING_HEIGHT = 60;
 const MIN_LIST_HEIGHT = 240;
 
 interface MobileListPanelProps {
@@ -27,6 +29,7 @@ interface MobileListPanelProps {
   onSelectCitySuggestion: (cityName: string) => void;
   isGeocoding: boolean;
   geocodeError: string | null;
+  extraFilterOptions: ExtraFilterOptions;
   activeSignatureTags: string[];
   onToggleSignatureTag: (tag: string) => void;
   activePracticalKeys: string[];
@@ -36,13 +39,17 @@ interface MobileListPanelProps {
   carouselCinemas: CinemaMapPin[];
   carouselImages: Record<string, CinemaImage[]>;
   listHeading: string;
+  /** Nothing is in the visible map area, but there are cinemas elsewhere. */
+  isAreaEmpty: boolean;
+  onShowAllCinemas: () => void;
+  scrollResetKey: unknown;
   sortMode: ListSortMode;
   onSortModeChange: (mode: ListSortMode) => void;
   selectedCinemaId: string | null;
   onSelectCinema: (id: string) => void;
   /** Search focus lifts the sheet off "peek". */
   onSearchFocus: () => void;
-  /** "Alle Merkmale anzeigen" opened: the sheet should grow to "full". */
+  /** The extra filters were opened: the sheet should grow to "full". */
   onExpandFilters: () => void;
 }
 
@@ -65,6 +72,7 @@ export function MobileListPanel({
   onSelectCitySuggestion,
   isGeocoding,
   geocodeError,
+  extraFilterOptions,
   activeSignatureTags,
   onToggleSignatureTag,
   activePracticalKeys,
@@ -74,6 +82,9 @@ export function MobileListPanel({
   carouselCinemas,
   carouselImages,
   listHeading,
+  isAreaEmpty,
+  onShowAllCinemas,
+  scrollResetKey,
   sortMode,
   onSortModeChange,
   selectedCinemaId,
@@ -102,10 +113,11 @@ export function MobileListPanel({
       {snap !== "peek" && (
         <div
           ref={scrollerRef}
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain border-t border-white/10 pt-3 pb-3"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain border-t border-border pt-3 pb-3"
         >
           <div className="px-3">
             <FilterPillsRow
+              extraOptions={extraFilterOptions}
               activeSignatureTags={activeSignatureTags}
               onToggleSignatureTag={onToggleSignatureTag}
               activePracticalKeys={activePracticalKeys}
@@ -141,15 +153,14 @@ export function MobileListPanel({
                 Kinos konnten nicht geladen werden.
               </p>
             ) : cinemas.length === 0 ? (
-              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-                Keine Kinos gefunden.
-              </p>
+              <CinemaListEmpty isAreaEmpty={isAreaEmpty} onShowAll={onShowAllCinemas} />
             ) : (
               <div style={{ height: listHeight }}>
                 <CinemaList
                   cinemas={cinemas}
                   selectedCinemaId={selectedCinemaId}
                   onSelectCinema={onSelectCinema}
+                  scrollResetKey={scrollResetKey}
                 />
               </div>
             )}

@@ -1,4 +1,7 @@
-import { PRIMARY_FORMAT_PRIORITY } from "@/lib/featureDescriptions";
+import {
+  FEATURE_DESCRIPTIONS,
+  PRIMARY_FORMAT_PRIORITY,
+} from "@/lib/featureDescriptions";
 
 /**
  * Dedicated boolean columns available on `CinemaMapPin`, keyed by the tag
@@ -6,27 +9,48 @@ import { PRIMARY_FORMAT_PRIORITY } from "@/lib/featureDescriptions";
  * entry here are only checked against the freeform `tags` array.
  */
 const DEDICATED_COLUMN_BY_TAG: Partial<
-  Record<string, "has_imax" | "has_70mm" | "has_35mm" | "has_dolby_atmos">
+  Record<
+    string,
+    | "has_imax"
+    | "has_70mm"
+    | "has_35mm"
+    | "has_dolby_atmos"
+    | "is_drive_in"
+    | "is_open_air"
+  >
 > = {
   IMAX: "has_imax",
   "70mm": "has_70mm",
   "35mm": "has_35mm",
   "Dolby Atmos": "has_dolby_atmos",
+  Autokino: "is_drive_in",
+  "Open Air": "is_open_air",
 };
+
+/** The `CinemaMapPin` fields `cinemaHasSignatureTag` reads. */
+export type SignatureTagSource = Pick<
+  CinemaMapPin,
+  | "has_imax"
+  | "has_70mm"
+  | "has_35mm"
+  | "has_dolby_atmos"
+  | "is_arthouse"
+  | "is_drive_in"
+  | "is_open_air"
+  | "tags"
+>;
 
 /**
  * Checks a cinema against a signature format tag (e.g. "70mm", "ScreenX",
  * "Arthouse") — the string keys used throughout `featureDescriptions.ts`.
- * Checks BOTH the dedicated has_* boolean columns (where one exists) and the
+ * Checks BOTH the dedicated boolean columns (where one exists) and the
  * freeform `tags` array, since `tags` already has real data from the OSM
- * seed import while the has_* columns are still being backfilled. `Arthouse`
- * is a special case, backed by the dedicated `is_arthouse` column.
+ * seed import while the has_* columns are still being backfilled. Tag
+ * matching is exact and also accepts the tag's `tagAliases` (e.g. "iSens"
+ * for "iSense"). `Arthouse` is a special case, backed by `is_arthouse`.
  */
 export function cinemaHasSignatureTag(
-  cinema: Pick<
-    CinemaMapPin,
-    "has_imax" | "has_70mm" | "has_35mm" | "has_dolby_atmos" | "is_arthouse" | "tags"
-  >,
+  cinema: SignatureTagSource,
   tag: string,
 ): boolean {
   if (tag === "Arthouse") {
@@ -36,7 +60,8 @@ export function cinemaHasSignatureTag(
   const column = DEDICATED_COLUMN_BY_TAG[tag];
   if (column && cinema[column]) return true;
 
-  return cinema.tags.includes(tag);
+  const tagNames = [tag, ...(FEATURE_DESCRIPTIONS[tag]?.tagAliases ?? [])];
+  return tagNames.some((name) => cinema.tags.includes(name));
 }
 
 /** Priority order for picking a cinema's most notable format tags. */
@@ -49,10 +74,7 @@ const SIGNATURE_TAG_DISPLAY_ORDER = [...PRIMARY_FORMAT_PRIORITY, "Arthouse"];
  * cinema is shown for.
  */
 export function getCinemaSignatureTags(
-  cinema: Pick<
-    CinemaMapPin,
-    "has_imax" | "has_70mm" | "has_35mm" | "has_dolby_atmos" | "is_arthouse" | "tags"
-  >,
+  cinema: SignatureTagSource,
   limit = 2,
 ): string[] {
   return SIGNATURE_TAG_DISPLAY_ORDER.filter((tag) =>
@@ -61,20 +83,17 @@ export function getCinemaSignatureTags(
 }
 
 /**
- * Reference point driving map centering, carousel scoping and list sort.
- * `source` records how the coordinate was obtained, so the map pin can be
- * honest about how precise it actually is:
+ * A place the map can fly to. `source` records how the coordinate was
+ * obtained, so a location marker can be honest about how precise it is:
  *   - "ip"       — the automatic IP-based lookup: city-level at best.
  *   - "override" — a city pill, a local dataset match, or a Nominatim
  *                  geocoding result: exact, but for a city, not the user.
  *   - "precise"  — a one-shot `navigator.geolocation` fix the user opted
  *                  into: the actual device position.
- * "override" and "precise" share the same override slot in
- * `useReferencePoint` (clearing either reverts to the IP location), so the
- * map pin, list sort and carousel always agree on a single current
- * reference point regardless of which one set it.
+ * Distances are not measured from here but from the centre of the visible map
+ * (see `useReferencePoint`).
  */
-export interface ReferencePoint {
+export interface MapPlace {
   latitude: number;
   longitude: number;
   label: string;
@@ -139,6 +158,8 @@ export interface CinemaMapPin {
   has_70mm: boolean;
   has_35mm: boolean;
   has_dolby_atmos: boolean;
+  is_drive_in: boolean;
+  is_open_air: boolean;
   /** How special the cinema is (see lib/cinemaScore.ts); null = not scored yet. */
   kino_score: number | null;
   amenities: CinemaFeatureMap | null;

@@ -81,7 +81,7 @@ export function CinemaSearchField({
           <ArrowRight className="size-4" />
         </button>
         {showSuggestions && (
-          <ul className="absolute top-full left-0 z-40 mt-1 w-full overflow-hidden rounded-md border border-white/10 bg-card shadow-lg">
+          <ul className="absolute top-full left-0 z-40 mt-1 w-full overflow-hidden rounded-md border border-border bg-card shadow-lg">
             {suggestions.map((city) => (
               <li key={city}>
                 <button

@@ -1,104 +1,68 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
-import { FEATURE_DESCRIPTIONS } from "@/lib/featureDescriptions";
-import { FEATURE_META, PRACTICAL_FILTER_KEYS } from "@/lib/cinemaFeatures";
+import { FilterPill } from "@/components/map/FilterPill";
+import { FEATURE_META } from "@/lib/cinemaFeatures";
+import { getFeatureDescription } from "@/lib/featureDescriptions";
+import type { ExtraFilterOptions } from "@/lib/filterOptions";
 
 interface ExpandedFilterPanelProps {
+  options: ExtraFilterOptions;
   activeSignatureTags: string[];
   onToggleSignatureTag: (tag: string) => void;
   activePracticalKeys: string[];
   onTogglePracticalKey: (key: string) => void;
-  onClose: () => void;
+  /** Rendered as the last item of the chip list (the "Weniger" toggle). */
+  trailing?: React.ReactNode;
 }
 
-const ALL_SIGNATURE_TAGS = Object.keys(FEATURE_DESCRIPTIONS);
-
 /**
- * Full multiselect filter panel — rendered in place of the signature pill
- * row inside `FilterPillsRow` when expanded, so it grows the search header
- * itself rather than opening a separate card elsewhere in the layout.
- * Format tags ("Besondere Merkmale") and the curated handful of
- * decision-relevant amenity/accessibility keys ("Praktische Filter") are
- * kept under clearly separate headings — mixing all ~25 raw amenity keys in
- * here would be just as unscannable as putting them in the quick-pill row.
+ * The filters behind the "+ n weitere" toggle as one continuous chip list:
+ * format/venue tags first, then the curated handful of decision-relevant
+ * amenity/accessibility keys (with their icons). Which filters appear and in
+ * what order is decided by `getExtraFilterOptions`; this only renders them.
+ * Mixing all ~25 raw amenity keys in here would be as unscannable as putting
+ * them in the quick-pill row.
+ *
+ * The top padding lives here, inside the `overflow-hidden` container of
+ * `FilterPillsRow`, so the collapsed panel (0fr) leaves no gap. The collapse
+ * animation and the toggle live in `FilterPillsRow`.
  */
 export function ExpandedFilterPanel({
+  options,
   activeSignatureTags,
   onToggleSignatureTag,
   activePracticalKeys,
   onTogglePracticalKey,
-  onClose,
+  trailing,
 }: ExpandedFilterPanelProps) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-foreground">Alle Merkmale</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-xs text-primary underline-offset-4 hover:underline"
+    <div className="flex flex-wrap gap-1.5 pt-1.5 pb-1">
+      {options.tags.map((tag) => (
+        <FilterPill
+          key={tag}
+          active={activeSignatureTags.includes(tag)}
+          onClick={() => onToggleSignatureTag(tag)}
         >
-          Weniger anzeigen
-        </button>
-      </div>
+          {getFeatureDescription(tag).label}
+        </FilterPill>
+      ))}
 
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold text-muted-foreground uppercase">
-          Besondere Merkmale
-        </h3>
-        <div className="flex flex-wrap gap-1.5">
-          {ALL_SIGNATURE_TAGS.map((tag) => (
-            <Badge
-              key={tag}
-              variant={activeSignatureTags.includes(tag) ? "default" : "outline"}
-              role="button"
-              tabIndex={0}
-              onClick={() => onToggleSignatureTag(tag)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onToggleSignatureTag(tag);
-                }
-              }}
-              className="cursor-pointer select-none"
-            >
-              {FEATURE_DESCRIPTIONS[tag].label}
-            </Badge>
-          ))}
-        </div>
-      </div>
+      {options.practicalKeys.map((key) => {
+        const meta = FEATURE_META[key];
+        const Icon = meta.icon;
+        return (
+          <FilterPill
+            key={key}
+            active={activePracticalKeys.includes(key)}
+            onClick={() => onTogglePracticalKey(key)}
+          >
+            <Icon />
+            {meta.label}
+          </FilterPill>
+        );
+      })}
 
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold text-muted-foreground uppercase">
-          Praktische Filter
-        </h3>
-        <div className="flex flex-wrap gap-1.5">
-          {PRACTICAL_FILTER_KEYS.map((key) => {
-            const meta = FEATURE_META[key];
-            const Icon = meta.icon;
-            return (
-              <Badge
-                key={key}
-                variant={activePracticalKeys.includes(key) ? "default" : "outline"}
-                role="button"
-                tabIndex={0}
-                onClick={() => onTogglePracticalKey(key)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onTogglePracticalKey(key);
-                  }
-                }}
-                className="cursor-pointer select-none"
-              >
-                <Icon />
-                {meta.label}
-              </Badge>
-            );
-          })}
-        </div>
-      </div>
+      {trailing}
     </div>
   );
 }

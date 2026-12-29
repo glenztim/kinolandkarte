@@ -3,7 +3,7 @@ import type { CinemaImage } from "@/types/cinema";
 import type { ImageCreditEntry } from "@/lib/imageCredits";
 
 const LINK_CLASS =
-  "underline decoration-white/40 underline-offset-2 hover:decoration-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm";
+  "underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm";
 
 /** External link that opens in a new tab (and can't reach back via `window.opener`). */
 export function ExternalLink({

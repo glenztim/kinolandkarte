@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { List, type ListImperativeAPI, type RowComponentProps } from "react-window";
 import { PillScrollbar } from "@/components/map/PillScrollbar";
 import { CinemaListItem } from "@/components/map/CinemaListItem";
@@ -15,6 +15,8 @@ interface CinemaListProps {
   cinemas: CinemaListRow[];
   selectedCinemaId: string | null;
   onSelectCinema: (id: string) => void;
+  /** A new value scrolls back to the top (e.g. the map was moved). */
+  scrollResetKey: unknown;
 }
 
 /**
@@ -69,7 +71,12 @@ function Row({
  * cost of opening the list. Only the rows currently in (or near) view are
  * ever in the DOM.
  */
-export function CinemaList({ cinemas, selectedCinemaId, onSelectCinema }: CinemaListProps) {
+export function CinemaList({
+  cinemas,
+  selectedCinemaId,
+  onSelectCinema,
+  scrollResetKey,
+}: CinemaListProps) {
   // The scroller element, for the Firefox-only pill scrollbar (see globals.css).
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   /**
@@ -83,6 +90,10 @@ export function CinemaList({ cinemas, selectedCinemaId, onSelectCinema }: Cinema
     (api: ListImperativeAPI | null) => setScroller(api?.element ?? null),
     [],
   );
+
+  useEffect(() => {
+    scroller?.scrollTo({ top: 0 });
+  }, [scroller, scrollResetKey]);
 
   return (
     <div className="pill-scroll-wrap relative h-full w-full">

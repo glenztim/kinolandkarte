@@ -15,7 +15,7 @@ interface MobileDetailPanelProps {
 export function MobileDetailPanel({ cinema, isLoading, onBack }: MobileDetailPanelProps) {
   return (
     <>
-      <div className="shrink-0 border-b border-white/10 px-3 pb-2">
+      <div className="shrink-0 border-b border-border px-3 pb-2">
         <Button variant="ghost" size="sm" onClick={onBack} className="w-fit">
           <ArrowLeft />
           Zurück zur Liste

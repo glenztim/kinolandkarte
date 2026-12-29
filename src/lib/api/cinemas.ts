@@ -7,7 +7,7 @@ export async function fetchMapCinemas(): Promise<CinemaMapPin[]> {
     .from("cinemas")
     .select(
       `id, name, city, latitude, longitude, is_arthouse, tags,
-       has_imax, has_70mm, has_35mm, has_dolby_atmos,
+       has_imax, has_70mm, has_35mm, has_dolby_atmos, is_drive_in, is_open_air,
        kino_score, amenities, accessibility`,
     )
     .order("name");

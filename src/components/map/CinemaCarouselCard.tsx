@@ -39,7 +39,7 @@ export function CinemaCarouselCard({
     // The card is a plain container: the "stretched link" button below covers it
     // and opens the details; the ⓘ button is its sibling (not a child), above it
     // in z-order, so no interactive element is nested in another.
-    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-white/10 bg-muted/40 text-left transition-colors hover:border-white/20">
+    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-muted/40 text-left transition-colors hover:border-foreground/20">
       <button
         type="button"
         onClick={() => onSelect(cinema.id)}

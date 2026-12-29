@@ -1,7 +1,7 @@
-import { haversineKm, type Coordinates } from "@/lib/distance";
+import type { Coordinates } from "./distance.ts";
 
 /**
- * A map viewport's bounding box, in the same west/south/east/north order
+ * A map area's bounding box, in the same west/south/east/north order
  * MapLibre's `LngLatBounds` exposes.
  *
  * No antimeridian wrapping is handled here: the map is hard-constrained to
@@ -12,6 +12,73 @@ export interface MapBounds {
   south: number;
   east: number;
   north: number;
+}
+
+/** Pixels of the map canvas hidden behind the side panel or the bottom sheet. */
+export interface MapInsets {
+  left: number;
+  bottom: number;
+}
+
+/** The part of the map the user can actually see. */
+export interface VisibleViewport {
+  bounds: MapBounds;
+  /** The geographic point under the middle of the uncovered rectangle. */
+  center: Coordinates;
+}
+
+/**
+ * Measures the uncovered rectangle of the map canvas by unprojecting its
+ * screen corners, so panel and sheet don't count as "in view".
+ *
+ * With rotation or pitch (3D) the four points don't form an upright rectangle;
+ * the bounds are then their bounding box, which also takes in a little of what
+ * lies just off screen. `center` is always the point under the screen centre.
+ *
+ * Returns null when nothing is left uncovered (or the canvas has no size yet).
+ */
+export function getVisibleViewport(
+  size: { width: number; height: number },
+  insets: MapInsets,
+  unproject: (point: [number, number]) => { lng: number; lat: number },
+): VisibleViewport | null {
+  const left = insets.left;
+  const right = size.width;
+  const top = 0;
+  const bottom = size.height - insets.bottom;
+  if (right <= left || bottom <= top) return null;
+
+  const corners = [
+    unproject([left, top]),
+    unproject([right, top]),
+    unproject([right, bottom]),
+    unproject([left, bottom]),
+  ];
+  const lngs = corners.map((corner) => corner.lng);
+  const lats = corners.map((corner) => corner.lat);
+  const middle = unproject([(left + right) / 2, (top + bottom) / 2]);
+
+  return {
+    bounds: {
+      west: Math.min(...lngs),
+      south: Math.min(...lats),
+      east: Math.max(...lngs),
+      north: Math.max(...lats),
+    },
+    center: { latitude: middle.lat, longitude: middle.lng },
+  };
+}
+
+/** Value equality, so an unchanged view doesn't re-filter and re-sort the list. */
+export function isSameViewport(a: VisibleViewport, b: VisibleViewport): boolean {
+  return (
+    a.bounds.west === b.bounds.west &&
+    a.bounds.south === b.bounds.south &&
+    a.bounds.east === b.bounds.east &&
+    a.bounds.north === b.bounds.north &&
+    a.center.latitude === b.center.latitude &&
+    a.center.longitude === b.center.longitude
+  );
 }
 
 export function isWithinBounds(point: Coordinates, bounds: MapBounds): boolean {
@@ -25,8 +92,8 @@ export function isWithinBounds(point: Coordinates, bounds: MapBounds): boolean {
 
 /**
  * Bounding-box filter run in memory. The full cinema corpus (~1,800 rows) is
- * already loaded client-side for the distance sort, so an area search is a
- * plain range check over data we have — no extra Supabase round trip.
+ * already loaded client-side for the map pins, so restricting the list to the
+ * map is a plain range check over data we have — no extra Supabase round trip.
  */
 export function filterByBounds<T>(
   items: T[],
@@ -34,37 +101,4 @@ export function filterByBounds<T>(
   getCoords: (item: T) => Coordinates,
 ): T[] {
   return items.filter((item) => isWithinBounds(getCoords(item), bounds));
-}
-
-export function boundsCenter(bounds: MapBounds): Coordinates {
-  return {
-    latitude: (bounds.south + bounds.north) / 2,
-    longitude: (bounds.west + bounds.east) / 2,
-  };
-}
-
-/** Half the viewport's north–south span, in km — its "radius" at this zoom. */
-export function boundsRadiusKm(bounds: MapBounds): number {
-  const center = boundsCenter(bounds);
-  return haversineKm(center, { latitude: bounds.north, longitude: center.longitude });
-}
-
-/**
- * Whether the viewport has drifted far enough from `anchor` to be showing a
- * meaningfully different area — the trigger for offering "search this area".
- *
- * The threshold is a fraction of the viewport's own radius rather than a
- * fixed distance, because a fixed one is meaningless across zoom levels: 20km
- * is an imperceptible nudge at country zoom and several screens at street
- * zoom. Scaling to the viewport keeps "the user panned away" consistent at
- * every zoom, and keeps trivial nudges from surfacing the button.
- */
-export function hasDriftedFrom(
-  bounds: MapBounds,
-  anchor: Coordinates,
-  threshold: number,
-): boolean {
-  const radiusKm = boundsRadiusKm(bounds);
-  if (radiusKm === 0) return false;
-  return haversineKm(boundsCenter(bounds), anchor) / radiusKm > threshold;
 }

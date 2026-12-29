@@ -12,7 +12,7 @@ export type ListSortMode = "distance" | "score" | "az" | "za";
 export const DEFAULT_LIST_SORT: ListSortMode = "distance";
 
 export const LIST_SORT_OPTIONS: readonly { value: ListSortMode; label: string }[] = [
-  { value: "distance", label: "Distanz" },
+  { value: "distance", label: "Distanz zum Punkt" },
   { value: "score", label: "Kinokarte-Score" },
   { value: "az", label: "A bis Z" },
   { value: "za", label: "Z bis A" },

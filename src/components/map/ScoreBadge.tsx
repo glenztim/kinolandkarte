@@ -8,14 +8,14 @@ import { getTier, type ScoreTier } from "@/lib/cinemaScore";
  * don't read as a medal.
  */
 const TIER_STYLES: Record<ScoreTier, string> = {
-  S: "border-yellow-400/60 bg-yellow-400/25 text-yellow-300",
-  "A+": "border-slate-200/50 bg-slate-200/25 text-slate-100",
-  A: "border-slate-300/35 bg-slate-300/20 text-slate-200",
-  "B+": "border-orange-400/50 bg-orange-500/25 text-orange-300",
-  B: "border-orange-400/35 bg-orange-500/15 text-orange-300",
-  "C+": "border-white/15 bg-transparent text-foreground/70",
-  C: "border-white/10 bg-transparent text-muted-foreground",
-  D: "border-white/10 bg-transparent text-muted-foreground/60",
+  S: "border-yellow-400/60 bg-yellow-400/25 text-yellow-300 light:border-yellow-600/60 light:text-yellow-800",
+  "A+": "border-slate-200/50 bg-slate-200/25 text-slate-100 light:border-slate-500/60 light:bg-slate-400/35 light:text-slate-800",
+  A: "border-slate-300/35 bg-slate-300/20 text-slate-200 light:border-slate-400/60 light:bg-slate-300/35 light:text-slate-700",
+  "B+": "border-orange-400/50 bg-orange-500/25 text-orange-300 light:text-orange-800",
+  B: "border-orange-400/35 bg-orange-500/15 text-orange-300 light:text-orange-800",
+  "C+": "border-foreground/15 bg-transparent text-foreground/70",
+  C: "border-border bg-transparent text-muted-foreground",
+  D: "border-border bg-transparent text-muted-foreground/60",
 };
 
 interface ScoreBadgeProps {

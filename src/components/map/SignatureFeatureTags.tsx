@@ -1,13 +1,10 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { getCinemaSignatureTags, type CinemaMapPin } from "@/types/cinema";
+import { getCinemaSignatureTags, type SignatureTagSource } from "@/types/cinema";
 
 interface SignatureFeatureTagsProps {
-  cinema: Pick<
-    CinemaMapPin,
-    "has_imax" | "has_70mm" | "has_35mm" | "has_dolby_atmos" | "is_arthouse" | "tags"
-  >;
+  cinema: SignatureTagSource;
   limit?: number;
   className?: string;
 }
