@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import Image from "next/image";
 import {
   Armchair,
   ArrowLeft,
+  Check,
   Clapperboard,
   Globe,
   Landmark,
@@ -18,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { getFallbackImage } from "@/lib/cinemaFallbackImage";
+import { cinemaKey, cinemaShareUrl } from "@/lib/cinemaLink";
+import { shareLink } from "@/lib/shareLink";
 import { IMAGE_VARIANT, getImageUrl } from "@/lib/imageUrl";
 import { BLUR_DATA_URL } from "@/lib/imagePlaceholder";
 import {
@@ -40,6 +43,9 @@ interface CinemaDetailViewProps {
   isLoading: boolean;
   onBack: () => void;
 }
+
+/** How long the "Teilen" tile shows what happened. */
+const SHARE_NOTICE_MS = 2000;
 
 /**
  * Builds the one-line postal address ("Hauptstr. 5, 10115 Berlin") shown in
@@ -344,37 +350,24 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
 
   const directionsHref =`https://www.google.com/maps/dir/?api=1&destination=${cinema.latitude},${cinema.longitude}`;
 
-  /**
-   * "Teilen" action. Prefers the native share sheet (mobile, Safari); where
-   * that doesn't exist it falls back to copying the URL, so the button never
-   * does nothing on desktop browsers that have a clipboard API.
-   *
-   * Edge cases:
-   * - Cancelling the share sheet rejects with `AbortError`; that, and a
-   *   denied clipboard permission, are swallowed on purpose.
-   * - The clipboard fallback gives no visual confirmation.
-   * - Neither API available (insecure context, old browser): silent no-op.
-   * - The shared URL is `window.location.href`, and selecting a cinema
-   *   doesn't change the URL, so recipients land on the map, not on this
-   *   cinema. Name and address travel only in `text`, which the clipboard
-   *   path drops.
-   */
+  // "Teilen" opens the share sheet or copies the link (see shareLink); the
+  // latter is invisible, so the tile reports it for a moment.
+  const [shareNotice, setShareNotice] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => {
+    if (!shareNotice) return;
+    const timer = setTimeout(() => setShareNotice(null), SHARE_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [shareNotice]);
+  const shareNoticeText =
+    shareNotice === "copied" ? "Link kopiert" : shareNotice === "failed" ? "Nicht kopiert" : null;
+
   const handleShare = async () => {
-    const shareData = {
+    const outcome = await shareLink({
       title: cinema.name,
       text: [cinema.name, address].filter(Boolean).join(" – "),
-      url: window.location.href,
-    };
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-      } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(shareData.url);
-      }
-    } catch {
-      // User cancelled the share sheet or clipboard access was denied —
-      // nothing to recover from, just drop it.
-    }
+      url: cinemaShareUrl(window.location.origin, cinemaKey(cinema)),
+    });
+    if (outcome === "copied" || outcome === "failed") setShareNotice(outcome);
   };
 
   return (
@@ -501,8 +494,15 @@ function CinemaDetailBody({ cinema }: { cinema: CinemaDetails }) {
             label="Anrufen"
             href={cinema.phone ? `tel:${cinema.phone}` : null}
           />
-          <ActionButton icon={Share2} label="Teilen" onClick={handleShare} />
+          <ActionButton
+            icon={shareNotice === "copied" ? Check : Share2}
+            label={shareNoticeText ?? "Teilen"}
+            onClick={handleShare}
+          />
         </div>
+        <span role="status" className="sr-only">
+          {shareNoticeText}
+        </span>
 
         {/* Über dieses Kino */}
         {wikipediaDescription && (

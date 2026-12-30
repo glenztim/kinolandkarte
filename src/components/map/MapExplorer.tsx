@@ -21,6 +21,8 @@ import { MOBILE_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useElementHeight } from "@/hooks/useElementHeight";
 import { useElementRightEdge } from "@/hooks/useElementRightEdge";
 import { useMapTheme } from "@/hooks/useMapTheme";
+import { useCinemaParam } from "@/hooks/useCinemaParam";
+import { cinemaKey, findCinemaByKey } from "@/lib/cinemaLink";
 import type { PopularCity } from "@/lib/popularCities";
 import { CinemaListCard } from "@/components/map/CinemaListCard";
 import { CinemaDetailView } from "@/components/map/CinemaDetailView";
@@ -69,7 +71,24 @@ export function MapExplorer() {
   const [isLoadingCinemas, setIsLoadingCinemas] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [selectedCinemaId, setSelectedCinemaId] = useState<string | null>(null);
+  // Which cinema is open lives in the URL (`?kino=`), see useCinemaParam.
+  const { openKey, openCinema, closeCinema } = useCinemaParam();
+  const selectedPin = useMemo(() => findCinemaByKey(cinemas, openKey), [cinemas, openKey]);
+  const selectedCinemaId = selectedPin?.id ?? null;
+  // A link names its cinema before the pins that resolve it have arrived.
+  const isResolvingLink = openKey !== null && isLoadingCinemas;
+  /** The cinema this page was opened with, until the visitor picks a place. */
+  const [linkedKey, setLinkedKey] = useState(openKey);
+
+  // The sheet follows the open cinema, however it was opened or closed: a tap,
+  // a shared link or Back/Forward.
+  const sheetCinema = isMobile ? openKey : null;
+  const [lastSheetCinema, setLastSheetCinema] = useState<string | null>(null);
+  if (sheetCinema !== lastSheetCinema) {
+    setLastSheetCinema(sheetCinema);
+    if (isMobile) setSheetSnap(sheetCinema ? "full" : "half");
+  }
+
   // Keyed by cinema id so loading/displayed state can be derived by
   // comparing against selectedCinemaId, instead of tracking a separate
   // "isLoading" flag that would need setState calls in the effect body.
@@ -123,6 +142,7 @@ export function MapExplorer() {
   const goToPlace = useCallback(
     (place: MapPlace) => {
       setCarouselPin(null);
+      setLinkedKey(null);
       goTo(place);
     },
     [goTo],
@@ -180,11 +200,6 @@ export function MapExplorer() {
     [cinemas, searchQuery, isQueryResolved, activeSignatureTags, activePracticalKeys],
   );
 
-  const selectedPin = useMemo(
-    () => cinemas.find((cinema) => cinema.id === selectedCinemaId) ?? null,
-    [cinemas, selectedCinemaId],
-  );
-
   const listBounds = listFollowsMap ? (viewport?.bounds ?? null) : null;
   // Distance is computed once here (by the sort) and reused for display in
   // the list — never recomputed per row.
@@ -220,8 +235,15 @@ export function MapExplorer() {
   );
 
   // Curated carousel: deliberately not tied to the live map centre, see
-  // `carouselPin`.
-  const carouselCenter: Coordinates = carouselPin ?? mapTarget ?? GERMANY_CENTER_COORDS;
+  // `carouselPin`. After a shared link it surrounds that cinema rather than the
+  // visitor's IP area, which the map never flew to.
+  const linkedCinema = useMemo(
+    () => findCinemaByKey(cinemas, linkedKey),
+    [cinemas, linkedKey],
+  );
+  const chosenPlace = mapTarget?.source === "ip" ? null : mapTarget;
+  const carouselCenter: Coordinates =
+    carouselPin ?? chosenPlace ?? linkedCinema ?? mapTarget ?? GERMANY_CENTER_COORDS;
   const carouselCinemas = useMemo(
     () =>
       selectCuratedCarouselCinemas(
@@ -254,10 +276,13 @@ export function MapExplorer() {
     };
   }, [carouselIdsKey]);
 
+  // An unknown `?kino=` ends up as "not loading, no details": the detail view
+  // then says the cinema could not be loaded.
   const displayedCinemaDetails =
     detailsResult?.id === selectedCinemaId ? detailsResult.data : null;
   const isLoadingDetails =
-    selectedCinemaId !== null && detailsResult?.id !== selectedCinemaId;
+    isResolvingLink ||
+    (selectedCinemaId !== null && detailsResult?.id !== selectedCinemaId);
 
   /**
    * Adds the format tag to the active filter set, or removes it if present.
@@ -415,6 +440,7 @@ export function MapExplorer() {
         // state (filters) stays.
         clearDestination();
         setCarouselPin(null);
+        setLinkedKey(null);
         setSearchQuery("");
         setGeocodeError(null);
         return;
@@ -470,31 +496,19 @@ export function MapExplorer() {
   }, [isLocating, goToPlace]);
 
   /**
-   * On mobile, opening a cinema (pin or list item) lifts the sheet to "full"
-   * for the detail view; going back lands on "half" so the list is visible.
-   *
-   * Selecting changes `selectedCinemaId`, which drives both the details fetch
-   * effect and `MapView`'s fly-to. Re-selecting the same id is a no-op for
-   * both (no state change), apart from the sheet snap on mobile.
+   * Opens a cinema (pin, list or carousel) by putting it in the URL, which
+   * drives the details fetch and `MapView`'s fly-to. Re-selecting the open one
+   * changes neither; on mobile it still lifts the sheet back to "full".
    */
   const handleSelectCinema = useCallback(
     (id: string) => {
-      setSelectedCinemaId(id);
+      const cinema = cinemas.find((entry) => entry.id === id);
+      if (!cinema) return;
+      openCinema(cinemaKey(cinema));
       if (isMobile) setSheetSnap("full");
     },
-    [isMobile],
+    [cinemas, openCinema, isMobile],
   );
-
-  /**
-   * "Zurück" from the detail view. Leaves `detailsResult` in place: it is
-   * keyed by id, so it simply stops matching and is never shown stale — and
-   * re-opening the same cinema shows it instantly while the refetch runs.
-   * The map camera stays where the selection put it.
-   */
-  const clearSelection = useCallback(() => {
-    setSelectedCinemaId(null);
-    if (isMobile) setSheetSnap("half");
-  }, [isMobile]);
 
   /** The empty state's way out: list every cinema again. */
   const showAllCinemas = useCallback(() => {
@@ -514,8 +528,8 @@ export function MapExplorer() {
     }
     setListFollowsMap(true);
     setCarouselPin(referencePoint);
-    setSelectedCinemaId(null);
-  }, [listFollowsMap, referencePoint, showAllCinemas]);
+    closeCinema();
+  }, [listFollowsMap, referencePoint, showAllCinemas, closeCinema]);
 
   return (
     <div ref={rootRef} className="absolute inset-0">
@@ -524,7 +538,9 @@ export function MapExplorer() {
         cinemas={filteredCinemas}
         selectedCinema={selectedPin}
         onSelectCinema={handleSelectCinema}
-        mapTarget={mapTarget}
+        // Held back while a link is resolving, so the IP location doesn't
+        // pull the map elsewhere first.
+        mapTarget={isResolvingLink ? null : mapTarget}
         userLocation={userLocation}
         insets={mapInsets}
         onViewportChange={reportViewport}
@@ -549,11 +565,11 @@ export function MapExplorer() {
           snap={sheetSnap}
           onSnapChange={setSheetSnap}
         >
-          {selectedCinemaId ? (
+          {openKey ? (
             <MobileDetailPanel
               cinema={displayedCinemaDetails}
               isLoading={isLoadingDetails}
-              onBack={clearSelection}
+              onBack={closeCinema}
             />
           ) : (
             <MobileListPanel
@@ -594,11 +610,11 @@ export function MapExplorer() {
 
       {isMobile === false && (
         <div ref={panelRef} className="absolute top-4 bottom-4 left-4 z-20">
-        {selectedCinemaId ? (
+        {openKey ? (
           <CinemaDetailView
             cinema={displayedCinemaDetails}
             isLoading={isLoadingDetails}
-            onBack={clearSelection}
+            onBack={closeCinema}
           />
         ) : (
           <CinemaListCard

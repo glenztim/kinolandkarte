@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { assertAdminEnabled } from "@/lib/admin/guard";
 import { isLocalRequest } from "@/lib/admin/localOnly";
+import { reviewPhoto, type PhotoDecision, type ReviewResult } from "@/lib/admin/photos";
 import { saveVerification, type SaveResult } from "@/lib/admin/saveVerification";
 import {
   MAX_SCREEN_COUNT,
@@ -19,9 +20,10 @@ const MAX_TAGS = 30;
 const MAX_TAG_LENGTH = 40;
 const MAX_LANGUAGES = 10;
 const MAX_LANGUAGE_LENGTH = 20;
+const MAX_AUTHOR_LENGTH = 200;
 
 /**
- * The ONLY place the browser can trigger a database write.
+ * The Server Actions in this file are the ONLY places the browser can trigger a database write.
  *
  * A Server Action is a function that runs on the server but can be called
  * from a Client Component like a normal async function (Next.js turns the
@@ -97,4 +99,29 @@ export async function saveCinemaAction(input: {
   const result = await saveVerification({ cinemaId: input.cinemaId, values, notes });
   if (result.ok) revalidatePath("/admin/verify"); // make sure the next render is fresh
   return result;
+}
+
+/** Approve or reject one Commons photo (the photo review card). */
+export async function reviewPhotoAction(input: {
+  photoId: string;
+  decision: PhotoDecision;
+  author?: string;
+}): Promise<ReviewResult> {
+  assertAdminEnabled();
+  if (!(await isLocalRequest())) return { ok: false, error: "Not allowed." };
+
+  if (typeof input.photoId !== "string" || input.photoId.length === 0) {
+    return { ok: false, error: "Missing photo id." };
+  }
+  if (input.decision !== "approved" && input.decision !== "rejected") {
+    return { ok: false, error: "Invalid decision." };
+  }
+  const author = String(input.author ?? "").trim();
+  if (author.length > MAX_AUTHOR_LENGTH) {
+    return { ok: false, error: `Author: at most ${MAX_AUTHOR_LENGTH} characters.` };
+  }
+
+  // No revalidatePath on purpose: the card must stay put after a decision, even though
+  // the cinema may have just dropped out of the "pending photos" filter.
+  return reviewPhoto({ photoId: input.photoId, decision: input.decision, author: author || undefined });
 }

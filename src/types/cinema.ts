@@ -148,6 +148,8 @@ export interface CinemaOpeningHoursMeta {
 /** Lightweight row used for map pins and the search/filter list. */
 export interface CinemaMapPin {
   id: string;
+  /** Names the cinema in links, see lib/cinemaLink.ts. */
+  slug: string | null;
   name: string;
   city: string | null;
   latitude: number;

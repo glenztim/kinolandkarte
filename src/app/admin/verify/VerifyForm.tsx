@@ -22,6 +22,7 @@ import {
 } from "@/lib/admin/verifyFields";
 import { verifyUrl, type Filters } from "@/lib/admin/urls";
 import { saveCinemaAction } from "./actions";
+import { Kbd } from "./Kbd";
 import { ResearchPanel, type ResearchRow } from "./ResearchPanel";
 import { cutTrailAt, previousInTrail, pushTrail, readTrailRaw, subscribeToNothing } from "./trail";
 
@@ -564,13 +565,5 @@ export function VerifyForm({
         </Button>
       </div>
     </div>
-  );
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <kbd className="rounded border border-border bg-muted px-1 font-mono text-xs text-muted-foreground">
-      {children}
-    </kbd>
   );
 }

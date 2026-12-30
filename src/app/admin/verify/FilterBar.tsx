@@ -11,6 +11,7 @@ interface Props {
   cities: { city: string; count: number }[];
   flagCounts: Record<VerifyFieldKey, number>; // how many cinemas have each flag (city/status/tag filters applied)
   allTags: string[]; // every tag in the database, for the autocomplete
+  pendingPhotoCinemas: number; // cinemas with a photo to review (all other filters but status applied)
 }
 
 const selectClass = "h-8 rounded-lg border border-border bg-background px-2";
@@ -20,7 +21,7 @@ const selectClass = "h-8 rounded-lg border border-border bg-background px-2";
  * the server page then builds the queue from the URL. Changing a filter drops `after`/`cinema`,
  * so you start at the top of the new selection.
  */
-export function FilterBar({ filters, cities, flagCounts, allTags }: Props) {
+export function FilterBar({ filters, cities, flagCounts, allTags, pendingPhotoCinemas }: Props) {
   const router = useRouter();
   const [tagInput, setTagInput] = useState("");
   const [tagUnknown, setTagUnknown] = useState(false);
@@ -60,6 +61,7 @@ export function FilterBar({ filters, cities, flagCounts, allTags }: Props) {
 
   const isDefault =
     !filters.city &&
+    !filters.photos &&
     filters.mode === DEFAULT_FILTERS.mode &&
     filters.status === DEFAULT_FILTERS.status &&
     filters.has.length === 0 &&
@@ -111,6 +113,29 @@ export function FilterBar({ filters, cities, flagCounts, allTags }: Props) {
             Reset filters
           </Link>
         )}
+      </div>
+
+      {/* Photo review. Turning it on shows every status: verified cinemas can have pending photos too. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Photos</span>
+        <button
+          type="button"
+          aria-pressed={filters.photos === "pending"}
+          onClick={(e) => {
+            apply(
+              filters.photos
+                ? { photos: undefined, status: DEFAULT_FILTERS.status }
+                : { photos: "pending", status: "all" },
+            );
+            e.currentTarget.blur();
+          }}
+          className={[
+            "rounded-full border px-2.5 py-0.5 transition-colors",
+            filters.photos ? "border-primary bg-primary/10 font-medium" : "border-border text-muted-foreground",
+          ].join(" ")}
+        >
+          Waiting for review ({pendingPhotoCinemas} cinemas)
+        </button>
       </div>
 
       {/* "Has" chips: one per yes/no field, generated from the same list as the toggles on the card */}

@@ -99,9 +99,9 @@
 /* Light palette (white and grey), shared by the "Hell" and "3D" map styles. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --background: oklch(90% 0.00011 271.152);
+  --background: oklch(95% 0.00011 271.152);
   --foreground: oklch(0.205 0 0);
-  --card: oklch(1 0 0);
+  --card: oklch(97% 0.00011 271.152);
   --card-foreground: oklch(0.205 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.205 0 0);

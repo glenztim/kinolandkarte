@@ -518,9 +518,10 @@ export default function MapView({
     }
   }, [styleUrl, tilted, mapLoaded, selectedCinema]);
 
-  // 3. Handle camera transition on selected cinema change
+  // 3. Handle camera transition on selected cinema change. Waits for `load`: a
+  // shared link can have its cinema selected before the map is there.
   useEffect(() => {
-    if (!selectedCinema || !mapRef.current) return;
+    if (!selectedCinema || !mapLoaded || !mapRef.current) return;
 
     mapRef.current.flyTo({
       center: [selectedCinema.longitude, selectedCinema.latitude],
@@ -539,7 +540,7 @@ export default function MapView({
       duration: 600,
       essential: true,
     });
-  }, [selectedCinema]);
+  }, [selectedCinema, mapLoaded]);
 
   // 3b. Fly to a chosen place (IP lookup, city, search, precise location) at a
   // city/regional zoom level. Skipped while a cinema is selected so it doesn't
@@ -637,7 +638,8 @@ export default function MapView({
       set(hoveredId, { hover: false, focus: false });
       set(selectedId, { focus: false });
     };
-  }, [hoveredId, selectedId]);
+    // mapLoaded: a linked cinema can be selected before the source exists.
+  }, [hoveredId, selectedId, mapLoaded]);
 
   return (
     <div

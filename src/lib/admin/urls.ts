@@ -9,6 +9,7 @@ import { VERIFY_FIELD_KEYS, type VerifyFieldKey } from "./verifyFields";
  *   match  = "all" (default: every selected flag) or "any" (at least one)
  *   tag    = a tag the cinema must have; repeat the param for several (AND)
  *   status = "unreviewed" (default), "reviewed" or "all"
+ *   photos = "pending": only cinemas with a photo waiting for review; shows the photo card
  *   after  = "show the next cinema AFTER this id" - this is how Skip and Save & Next
  *            work without remembering anything anywhere.
  *   cinema = "show exactly this cinema", even if it is reviewed or outside the filters.
@@ -26,6 +27,7 @@ export interface Filters {
   match: MatchMode;
   tags: string[];
   status: QueueStatus;
+  photos?: "pending";
 }
 
 export interface QueueParams extends Partial<Filters> {
@@ -61,14 +63,16 @@ export function parseFilters(params: RawParams): Filters {
     match: all(params.match)[0] === "any" ? "any" : "all",
     tags: [...new Set(all(params.tag).map((t) => t.trim()).filter(Boolean))].slice(0, MAX_FILTER_TAGS),
     status: status === "reviewed" || status === "all" ? status : "unreviewed",
+    photos: all(params.photos)[0] === "pending" ? "pending" : undefined,
   };
 }
 
-export function verifyUrl({ city, mode, has, match, tags, status, after, cinema }: QueueParams): string {
+export function verifyUrl({ city, mode, has, match, tags, status, photos, after, cinema }: QueueParams): string {
   const query = new URLSearchParams();
   if (city) query.set("city", city);
   if (mode) query.set("mode", mode);
   if (status) query.set("status", status);
+  if (photos) query.set("photos", photos);
   if (has && has.length > 0) {
     query.set("has", has.join(","));
     if (match === "any") query.set("match", "any");
